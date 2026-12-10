@@ -6,15 +6,19 @@ import os
 import random
 import socket
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-import numpy as np
-import pytest
-import torch
-import urllib3.util.connection as urllib3_conn
+os.environ.setdefault("MPLBACKEND", "Agg")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
 
-if TYPE_CHECKING:
-    from airspace_grid.config import ProjectPaths
+import numpy as np  # noqa: E402
+import pytest  # noqa: E402
+import torch  # noqa: E402
+import urllib3.util.connection as urllib3_conn  # noqa: E402
+
+from airspace_grid.config import ProjectPaths  # noqa: E402
 
 _LOOPBACK_HOSTS: frozenset[str] = frozenset({"127.0.0.1", "localhost", "::1"})
 
@@ -57,9 +61,10 @@ def project_root(request: pytest.FixtureRequest) -> Path:
 
 @pytest.fixture(autouse=True)
 def deterministic_seeds() -> None:
-    """Reset Python, NumPy, and PyTorch RNG seeds before every test."""
+    """Reset Python, NumPy, and PyTorch RNG seeds and enforce single-thread execution."""
     random.seed(42)
     np.random.seed(42)
+    torch.set_num_threads(1)
     torch.manual_seed(42)
 
 
@@ -114,8 +119,6 @@ def block_network(block_outbound_network: None) -> None:
 @pytest.fixture()
 def tmp_project_paths(tmp_path: Path) -> ProjectPaths:
     """Provision an isolated temporary `ProjectPaths` tree with all canonical directories."""
-    from airspace_grid.config import ProjectPaths
-
     paths = ProjectPaths.from_root(tmp_path)
     paths.ensure_dirs()
     return paths

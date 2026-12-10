@@ -36,7 +36,11 @@ def test_conftest_blocks_outbound_socket_connections() -> None:
 def test_package_import_enforces_single_thread_determinism(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Importing `airspace_grid` must pin BLAS/OpenMP threads to 1 and `MPLBACKEND` to `Agg`."""
+    """Importing `airspace_grid` must pin BLAS/OpenMP/PyTorch threads to 1 and `MPLBACKEND=Agg`."""
+    import torch
+
+    assert torch.get_num_threads() == 1
+
     for env_var in (
         "OMP_NUM_THREADS",
         "OPENBLAS_NUM_THREADS",
@@ -45,6 +49,7 @@ def test_package_import_enforces_single_thread_determinism(
     ):
         monkeypatch.delenv(env_var, raising=False)
 
+    torch.set_num_threads(2)
     import airspace_grid
 
     importlib.reload(airspace_grid)
@@ -53,6 +58,7 @@ def test_package_import_enforces_single_thread_determinism(
     assert os.environ["OPENBLAS_NUM_THREADS"] == "1"
     assert os.environ["MKL_NUM_THREADS"] == "1"
     assert os.environ["MPLBACKEND"] == "Agg"
+    assert torch.get_num_threads() == 1
     assert airspace_grid.__version__ == "0.1.0"
 
 
