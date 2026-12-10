@@ -1,0 +1,67 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "airspace-grid"
+version = "0.1.0"
+description = "Plan 7: Two-tier low-altitude airspace 3D route-grid prediction, LLM conflict diagnosis, and dynamic corridor management"
+requires-python = ">=3.11"
+dependencies = [
+    "pandas>=2.2,<3.0",
+    "numpy>=2.0",
+    "scipy>=1.14",
+    "statsmodels>=0.14",
+    "scikit-learn>=1.5",
+    "lightgbm>=4.5",
+    "shap>=0.46",
+    "geopandas>=1.0",
+    "shapely>=2.0",
+    "pyproj>=3.6",
+    "pyogrio>=0.10",
+    "h3>=4.0",
+    "libpysal>=4.12",
+    "esda>=2.6",
+    "networkx>=3.3",
+    "openpyxl>=3.1",
+    "pyarrow>=18.0",
+    "requests>=2.31",
+    "matplotlib>=3.9",
+    "seaborn>=0.13",
+    "pypdf>=5.0",
+    "torch>=2.5",
+]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.7",
+]
+
+[tool.uv]
+constraint-dependencies = ["numba>=0.60"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/airspace_grid"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "B", "UP"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["airspace_grid"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

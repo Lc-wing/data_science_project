@@ -1,0 +1,54 @@
+# Python / Virtualenv
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Environment / OS
+.env
+.env.*
+.DS_Store
+Thumbs.db
+
+# Multi-agent orchestration state
+.agents/
+
+# Local download, Hugging Face & ML/LLM caches and model weights
+.cache/
+hf_cache/
+checkpoints/
+mlruns/
+wandb/
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+*.gguf
+
+# Bulk raw archives, extracted trees, interim parquet & GPU export bundles
+# Keep data/raw/data_provenance.json, data/frozen/* (<50 MB), outputs/, and report/*.pdf trackable
+data/raw/*.zip
+data/raw/*.tar.gz
+data/raw/*.tgz
+data/raw/faa_sightings_xlsx/
+data/raw/trajair_extracted/
+data/interim/*.parquet
+*_outputs.tar.gz
+*_gpu_outputs.zip
+!data/raw/data_provenance.json
+
+# LaTeX build intermediates (keep .tex, .bib, compiled report/*.pdf, and audit .md)
+*.aux
+*.log
+*.out
+*.fls
+*.fdb_latexmk
+*.bbl
+*.blg
+*.toc
+*.synctex.gz
