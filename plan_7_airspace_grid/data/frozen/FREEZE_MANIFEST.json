@@ -1,0 +1,276 @@
+{
+  "schema_version": "1.0",
+  "frozen_at_utc": "2026-12-10T06:23:58+00:00",
+  "random_seed": 42,
+  "summary": {
+    "faa": {
+      "incident_rows": 10405,
+      "matched_airport_incidents": 9334,
+      "airport_quarter_rows": 3582,
+      "hub_polygon_rows": 3781,
+      "gold_rows": 240,
+      "split_counts": {
+        "train": 6684,
+        "val": 1931,
+        "test": 1790
+      }
+    },
+    "trajair": {
+      "panel_rows": 2138304,
+      "candidate_cells": 351,
+      "active_cells": 344,
+      "total_days": 111,
+      "windows_per_day": 56,
+      "train_days": 77,
+      "val_days": 17,
+      "test_days": 17,
+      "train_date_range": [
+        "2020-09-12",
+        "2021-03-17"
+      ],
+      "val_date_range": [
+        "2021-03-18",
+        "2021-04-03"
+      ],
+      "test_date_range": [
+        "2021-04-04",
+        "2021-04-27"
+      ],
+      "positive_flow_windows": 71702,
+      "positive_hazard_windows": 2113,
+      "edge_rows": 1680,
+      "val_path_steps": 20067,
+      "test_path_steps": 22365
+    },
+    "hengqin_macao": {
+      "grid_3d_rows": 672,
+      "hex_2d_count": 224,
+      "wind_rows": 35088
+    }
+  },
+  "splits": {
+    "trajair": {
+      "train_dates": [
+        "2020-09-12",
+        "2020-09-13",
+        "2020-09-14",
+        "2020-09-15",
+        "2020-09-16",
+        "2020-09-17",
+        "2020-09-18",
+        "2020-09-19",
+        "2020-09-20",
+        "2020-09-21",
+        "2020-09-22",
+        "2020-09-23",
+        "2020-09-24",
+        "2020-09-25",
+        "2020-09-26",
+        "2020-09-27",
+        "2020-09-28",
+        "2020-09-29",
+        "2020-09-30",
+        "2020-10-01",
+        "2020-10-02",
+        "2020-10-03",
+        "2020-10-10",
+        "2020-10-11",
+        "2020-10-12",
+        "2020-10-13",
+        "2020-10-14",
+        "2020-10-21",
+        "2020-10-22",
+        "2020-10-23",
+        "2020-10-24",
+        "2020-10-25",
+        "2020-10-27",
+        "2020-10-28",
+        "2020-10-30",
+        "2020-10-31",
+        "2020-11-01",
+        "2020-11-13",
+        "2020-11-14",
+        "2020-11-15",
+        "2020-11-16",
+        "2020-11-17",
+        "2020-11-18",
+        "2020-11-19",
+        "2020-11-20",
+        "2020-11-21",
+        "2020-11-22",
+        "2020-11-24",
+        "2020-11-25",
+        "2020-11-26",
+        "2020-11-27",
+        "2020-11-28",
+        "2020-11-29",
+        "2020-12-01",
+        "2020-12-02",
+        "2020-12-04",
+        "2020-12-05",
+        "2021-01-19",
+        "2021-01-20",
+        "2021-01-21",
+        "2021-01-22",
+        "2021-01-23",
+        "2021-01-24",
+        "2021-01-25",
+        "2021-01-26",
+        "2021-01-27",
+        "2021-01-28",
+        "2021-01-29",
+        "2021-01-30",
+        "2021-01-31",
+        "2021-02-01",
+        "2021-02-02",
+        "2021-02-03",
+        "2021-03-14",
+        "2021-03-15",
+        "2021-03-16",
+        "2021-03-17"
+      ],
+      "val_dates": [
+        "2021-03-18",
+        "2021-03-19",
+        "2021-03-20",
+        "2021-03-21",
+        "2021-03-22",
+        "2021-03-23",
+        "2021-03-24",
+        "2021-03-25",
+        "2021-03-26",
+        "2021-03-27",
+        "2021-03-28",
+        "2021-03-29",
+        "2021-03-30",
+        "2021-03-31",
+        "2021-04-01",
+        "2021-04-02",
+        "2021-04-03"
+      ],
+      "test_dates": [
+        "2021-04-04",
+        "2021-04-05",
+        "2021-04-06",
+        "2021-04-07",
+        "2021-04-08",
+        "2021-04-10",
+        "2021-04-17",
+        "2021-04-18",
+        "2021-04-19",
+        "2021-04-20",
+        "2021-04-21",
+        "2021-04-22",
+        "2021-04-23",
+        "2021-04-24",
+        "2021-04-25",
+        "2021-04-26",
+        "2021-04-27"
+      ],
+      "zero_day_overlap": true
+    },
+    "faa": {
+      "train_quarters": [
+        "FY20_Q1",
+        "FY20_Q2",
+        "FY20_Q3",
+        "FY20_Q4",
+        "FY21_Q1",
+        "FY21_Q2",
+        "FY21_Q3",
+        "FY21_Q4",
+        "FY22_Q1",
+        "FY23_Q4",
+        "FY24_Q1",
+        "FY24_Q2",
+        "FY24_Q3",
+        "FY24_Q4"
+      ],
+      "val_quarters": [
+        "FY25_Q1",
+        "FY25_Q2",
+        "FY25_Q3",
+        "FY25_Q4"
+      ],
+      "test_quarters": [
+        "FY26_Q1",
+        "FY26_Q2",
+        "FY26_Q3",
+        "FY26_Q4"
+      ],
+      "zero_quarter_overlap": true
+    }
+  },
+  "artifacts": {
+    "faa_incidents.parquet": {
+      "relative_path": "data/frozen/faa_incidents.parquet",
+      "size_bytes": 1307165,
+      "sha256": "e9135d1e02fd031580403b6d8ca1d8732053a42aac6722ace1fb1b88980e60a2",
+      "row_count": 10405
+    },
+    "faa_airport_quarter.parquet": {
+      "relative_path": "data/frozen/faa_airport_quarter.parquet",
+      "size_bytes": 87513,
+      "sha256": "c241eb4c7aeacf5402940343035b224d6dc0fe744ca66c225a17cd7a0e2dce8c",
+      "row_count": 3582
+    },
+    "faa_hub_grids.gpkg": {
+      "relative_path": "data/frozen/faa_hub_grids.gpkg",
+      "size_bytes": 1220608,
+      "sha256": "653afea45650b1f669cb73b78b233c6f79bea5454bd5efa6abe7ed03411a76fb",
+      "row_count": 3781
+    },
+    "faa_gold_audit_240.csv": {
+      "relative_path": "data/frozen/faa_gold_audit_240.csv",
+      "size_bytes": 145812,
+      "sha256": "f341f10f5d87fd2df0d77970bf07330585cc7c6164b227aea947e86372aba014",
+      "row_count": 240
+    },
+    "trajair_3d_panel.parquet": {
+      "relative_path": "data/frozen/trajair_3d_panel.parquet",
+      "size_bytes": 5189964,
+      "sha256": "b3e25634ef430e26ada4eae50c66cbadb8fb49684fbfb10d27061b3dcd0266fb",
+      "row_count": 2138304
+    },
+    "trajair_graph_edges.csv": {
+      "relative_path": "data/frozen/trajair_graph_edges.csv",
+      "size_bytes": 91857,
+      "sha256": "c13e1b90fb865f76e35642c984be7b0e954936c0c9b9d697bfa31a971a72447d",
+      "row_count": 1680
+    },
+    "trajair_val_flight_paths.parquet": {
+      "relative_path": "data/frozen/trajair_val_flight_paths.parquet",
+      "size_bytes": 264328,
+      "sha256": "f246036952e25af5debf85509a48b119af14c99e5beee64397f5161dca185288",
+      "row_count": 20067
+    },
+    "trajair_test_flight_paths.parquet": {
+      "relative_path": "data/frozen/trajair_test_flight_paths.parquet",
+      "size_bytes": 286928,
+      "sha256": "c89fe4a2a8265b273bb17a87f6280dcd7e757d80cd7f1546ffb1b5755a7523db",
+      "row_count": 22365
+    },
+    "hengqin_macao_h3_grid.gpkg": {
+      "relative_path": "data/frozen/hengqin_macao_h3_grid.gpkg",
+      "size_bytes": 413696,
+      "sha256": "9b6da1605bcf4ae68284f92c23232b4a5b24edd8e8f1fbb102f5618c49061ca4",
+      "row_count": 672
+    },
+    "hengqin_macao_wind_hourly.parquet": {
+      "relative_path": "data/frozen/hengqin_macao_wind_hourly.parquet",
+      "size_bytes": 789838,
+      "sha256": "ce702535b18392f2618a9fc7c7afe0e9cbf41ecbd9c6cc25a8954247c6ce2fb8",
+      "row_count": 35088
+    },
+    "feature_manifest.json": {
+      "relative_path": "data/frozen/feature_manifest.json",
+      "size_bytes": 65083,
+      "sha256": "d5e1903169d7ed2e73453f1d31f0acef70f2a8196e719a8aa15dd7a2b50c9dfe"
+    },
+    "data_dictionary.md": {
+      "relative_path": "data/frozen/data_dictionary.md",
+      "size_bytes": 5182,
+      "sha256": "3b8713c4afbe906c8c7d3d7dcf567ff85afda0c7a491d94f8f65b15bc3bb6272"
+    }
+  }
+}

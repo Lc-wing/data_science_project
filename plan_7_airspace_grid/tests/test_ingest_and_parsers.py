@@ -875,3 +875,138 @@ def test_run_day1_audit_and_cli_skip_download_offline(
         check=False,
     )
     assert proc.returncode == 0, f"CLI failed:\nSTDOUT:{proc.stdout}\nSTDERR:{proc.stderr}"
+
+
+def test_parser_disambiguates_uas_altitude_and_masks_outcome() -> None:
+    """Verify non-leaky FAA parser disambiguates UAS vs aircraft altitude & masks outcomes."""
+    from airspace_grid.grid.faa_text_parser import (
+        match_incident_to_uasfm_airport,
+        parse_faa_narrative,
+    )
+
+    # 1. Relative offset BELOW reporting airliner + explicit evasive action + PD notification
+    s_below = (
+        "PRELIM INFO FROM FAA OPS: PITTSBURGH, PA/UAS INCIDENT/1425E/"
+        "PIT ATCT ADVISED B738 ON 3 MILE FINAL RUNWAY 28R AT 2,600 FEET "
+        "REPORTED UAS 500 FEET BELOW. EVASIVE ACTION TAKEN. ALLEGHENY COUNTY PD NOTIFIED."
+    )
+    r_below = parse_faa_narrative(s_below)
+    assert r_below["aircraft_altitude_ft"] == pytest.approx(2600.0)
+    assert r_below["uas_altitude_ft"] == pytest.approx(2100.0)
+    assert r_below["exceeds_400ft"] is True
+    assert r_below["facility_code"] == "PIT"
+    assert r_below["is_approach_departure"] is True
+    assert r_below["is_close_or_evasive"] is True
+    assert "EVASIVE" not in r_below["masked_pre_outcome_text"].upper()
+    assert "NOTIFIED" not in r_below["masked_pre_outcome_text"].upper()
+    assert "2,600 FEET" in r_below["masked_pre_outcome_text"].upper()
+
+    # 2. Explicit UAS altitude (400 ft) vs aircraft altitude (1,500 ft) -> non-exceedance/non-close
+    s_dual = (
+        "PRELIM INFO FROM FAA OPS: MIAMI, FL/UAS SIGHTING/1100E/"
+        "MIA TRACON ADVISED C172 REPORTED A UAS AT 400 FEET WHILE AT 1,500 FEET "
+        "8 W MIA. NO EVASIVE ACTION TAKEN. MIAMI-DADE PD NOTIFIED."
+    )
+    r_dual = parse_faa_narrative(s_dual)
+    assert r_dual["uas_altitude_ft"] == pytest.approx(400.0)
+    assert r_dual["aircraft_altitude_ft"] == pytest.approx(1500.0)
+    assert r_dual["exceeds_400ft"] is False
+    assert r_dual["facility_code"] == "MIA"
+    assert r_dual["is_approach_departure"] is False
+    assert r_dual["is_close_or_evasive"] is False
+    assert "EVASIVE" not in r_dual["masked_pre_outcome_text"].upper()
+    assert "NOTIFIED" not in r_dual["masked_pre_outcome_text"].upper()
+
+    # 3. SAME ALTITUDE + ATCT-TRACON facility + approach phase
+    s_same = (
+        "PRELIM INFO FROM FAA OPS: NEW YORK, NY/UAS INCIDENT/1610E/"
+        "JFK ATCT-TRACON ADVISED A320 REPORTED METALLIC UAS AT SAME ALTITUDE "
+        "WHILE ON APPROACH AT 3,000 FEET. NO EVASIVE ACTION REPORTED. NYPD AVIATION UNIT NOTIFIED."
+    )
+    r_same = parse_faa_narrative(s_same)
+    assert r_same["uas_altitude_ft"] == pytest.approx(3000.0)
+    assert r_same["aircraft_altitude_ft"] == pytest.approx(3000.0)
+    assert r_same["exceeds_400ft"] is True
+    assert r_same["facility_code"] == "JFK"
+    assert r_same["is_approach_departure"] is True
+    assert r_same["is_close_or_evasive"] is True
+    assert "EVASIVE" not in r_same["masked_pre_outcome_text"].upper()
+    assert "NOTIFIED" not in r_same["masked_pre_outcome_text"].upper()
+
+    # 4. FL190 with 1,500 ft below + negated "EVASIVE ACTION AND LEO NOTIFICATION NOT REPORTED"
+    s_fl = (
+        "PRELIM INFO FROM FAA OPS: SPARTA, NJ/UAS INCIDENT/1742E/"
+        "NEW YORK TRACON ADVISED B752 OBSERVED UAS 1,500 FEET BELOW ACFT "
+        "WHILE SE BOUND AT FL190. EVASIVE ACTION AND LEO NOTIFICATION NOT REPORTED."
+    )
+    r_fl = parse_faa_narrative(s_fl)
+    assert r_fl["aircraft_altitude_ft"] == pytest.approx(19000.0)
+    assert r_fl["uas_altitude_ft"] == pytest.approx(17500.0)
+    assert r_fl["exceeds_400ft"] is True
+    assert r_fl["is_close_or_evasive"] is False
+    assert "EVASIVE" not in r_fl["masked_pre_outcome_text"].upper()
+
+    # 5. Deterministic city+state <= 35 km fallback + JFK -> LGA UASFM governing hub resolution
+    synth_airports = pd.DataFrame(
+        {
+            "airport_faaid": ["PIT", "LGA", "SAN"],
+            "airport_icao": ["KPIT", "KLGA", "KSAN"],
+            "airport_name": ["Pittsburgh Intl", "LaGuardia", "San Diego Intl"],
+            "region": ["Eastern", "Eastern", "Western-Pacific"],
+            "primary_airspace_class": ["B", "B", "B"],
+            "total_cells": [872, 620, 318],
+            "pct_zero_ceiling": [0.22, 0.35, 0.28],
+            "mean_ceiling_ft": [210.0, 160.0, 195.0],
+            "ceiling_cliff_index": [28.5, 41.0, 33.2],
+            "multi_airport_overlap_share": [0.05, 0.40, 0.12],
+            "centroid_lat": [40.4915, 40.7769, 32.7338],
+            "centroid_lon": [-80.2329, -73.8740, -117.1933],
+        }
+    )
+    faaid_jfk, method_jfk = match_incident_to_uasfm_airport(
+        facility_code="JFK",
+        city="NEW YORK",
+        state="NEW YORK",
+        airports_df=synth_airports,
+    )
+    assert faaid_jfk == "LGA"
+    assert method_jfk != "unmatched"
+
+    faaid_city, method_city = match_incident_to_uasfm_airport(
+        facility_code=None,
+        city="CORAOPOLIS",
+        state="PENNSYLVANIA",
+        airports_df=synth_airports,
+    )
+    assert faaid_city == "PIT"
+    assert method_city in {"city_state_exact", "city_state_35km"}
+
+    # 6. Real-corpus edge cases: THROUGH/OUT OF altitudes, RWY 26R suffix, NOTIFED typo & gold audit
+    from airspace_grid.grid.faa_text_parser import adjudicate_gold_faa_narrative
+
+    s_through = (
+        "PRELIM INFO FROM FAA OPS: ATLANTA, GA/UAS SIGHTING/1850E/"
+        "ATLANTA ARTCC ADVISED B752 REPORTED UAS 2,000 FEET BELOW "
+        "WHILE NW BOUND DESCENDING THROUGH FL180 FOR RWY 26R. "
+        "NO EVASIVE ACTION TAKEN. METRO PD NOTIFED."
+    )
+    r_through = parse_faa_narrative(s_through)
+    assert r_through["aircraft_altitude_ft"] == pytest.approx(18000.0)
+    assert r_through["uas_altitude_ft"] == pytest.approx(16000.0)
+    assert r_through["is_approach_departure"] is True
+    assert "NOTIFED" not in r_through["masked_pre_outcome_text"].upper()
+
+    g_far_wing = adjudicate_gold_faa_narrative(
+        "PRELIM INFO FROM FAA OPS: FORT MYERS, FL/UAS INCIDENT/1655E/"
+        "CIRRUS SR22 REPORTED A UAS OFF THE RIGHT WING 1,000 FEET BELOW ACFT "
+        "WHILE S BOUND AT 7,000 FEET. NO EVASIVE ACTION REPORTED."
+    )
+    assert g_far_wing["gold_is_close_or_evasive"] is False
+
+    g_strike = adjudicate_gold_faa_narrative(
+        "PRELIM INFO FROM FAA OPS: SAN FRANCISCO, CA/UAS SIGHTING/1421P/"
+        "NORCAL TRACON ADVISED B38M PILOT REPORTED POSSIBLE UAS STRUCK WINDSHIELD "
+        "WHILE WNW BOUND AT 600 FEET 1 WNW SFO. NO EVASIVE ACTION TAKEN."
+    )
+    assert g_strike["gold_is_close_or_evasive"] is True
+
