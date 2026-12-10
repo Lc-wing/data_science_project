@@ -1,0 +1,463 @@
+{
+  "schema_version": "1.0",
+  "generated_at_utc": "2026-12-10T09:05:25+00:00",
+  "interpretation_boundary": "TreeSHAP values measure predictive feature attribution inside the fitted Global LightGBM ensembles relative to the 512-row Train-only background distribution; strictly associational model-behavior summary (zero causal claims).",
+  "y_flow_lgbm_poisson": {
+    "background_split": "train",
+    "explained_split": "test_active_corridor",
+    "n_background_rows": 512,
+    "n_explained_rows": 1024,
+    "n_test_active_total": 49127,
+    "expected_value_raw_margin": -3.6912739332615114,
+    "max_abs_additivity_error": 3.0458721800297184e-07,
+    "mean_abs_additivity_error": 9.702940446094223e-08,
+    "additivity_verified_lt_1e4": true,
+    "feature_importance": [
+      {
+        "rank": 1,
+        "feature": "cell_train_mean_flow",
+        "mean_abs_shap": 0.7828539911152106,
+        "share_of_total_abs_shap": 0.29218487200690374,
+        "mean_signed_shap": 0.32239741955617396,
+        "feature_shap_pearson_r": 0.6651737729665598
+      },
+      {
+        "rank": 2,
+        "feature": "flow_roll4_mean_t",
+        "mean_abs_shap": 0.37740942279665646,
+        "share_of_total_abs_shap": 0.14086065236373285,
+        "mean_signed_shap": 0.2084642535772438,
+        "feature_shap_pearson_r": 0.8329574864891236
+      },
+      {
+        "rank": 3,
+        "feature": "has_active_neighborhood_num",
+        "mean_abs_shap": 0.30792246445302557,
+        "share_of_total_abs_shap": 0.11492601032293512,
+        "mean_signed_shap": 0.30792246445302557,
+        "feature_shap_pearson_r": 0.0
+      },
+      {
+        "rank": 4,
+        "feature": "window_idx",
+        "mean_abs_shap": 0.24247169178261474,
+        "share_of_total_abs_shap": 0.09049779528859092,
+        "mean_signed_shap": 0.02763669762311577,
+        "feature_shap_pearson_r": -0.06636724392408173
+      },
+      {
+        "rank": 5,
+        "feature": "neighbor_inflow_t",
+        "mean_abs_shap": 0.2222482344071982,
+        "share_of_total_abs_shap": 0.08294978713913315,
+        "mean_signed_shap": 0.18289069012614412,
+        "feature_shap_pearson_r": 0.6470388688148798
+      },
+      {
+        "rank": 6,
+        "feature": "cell_train_hazard_rate",
+        "mean_abs_shap": 0.12488709647518431,
+        "share_of_total_abs_shap": 0.04661165519119825,
+        "mean_signed_shap": 0.036839613876312474,
+        "feature_shap_pearson_r": 0.8235889030571387
+      },
+      {
+        "rank": 7,
+        "feature": "wind_cross_ms_t",
+        "mean_abs_shap": 0.10619713550859383,
+        "share_of_total_abs_shap": 0.039635994448819024,
+        "mean_signed_shap": -0.021970901803222042,
+        "feature_shap_pearson_r": 0.7746623350256224
+      },
+      {
+        "rank": 8,
+        "feature": "wind_along_ms_t",
+        "mean_abs_shap": 0.08910471990623535,
+        "share_of_total_abs_shap": 0.03325658612779924,
+        "mean_signed_shap": 0.005179367582984359,
+        "feature_shap_pearson_r": 0.386006752779558
+      },
+      {
+        "rank": 9,
+        "feature": "visibility_sm_t",
+        "mean_abs_shap": 0.06687928305134024,
+        "share_of_total_abs_shap": 0.024961378469096313,
+        "mean_signed_shap": 0.040868916668606474,
+        "feature_shap_pearson_r": 0.7915253874946889
+      },
+      {
+        "rank": 10,
+        "feature": "wind_gust_ms_t",
+        "mean_abs_shap": 0.058297966043324885,
+        "share_of_total_abs_shap": 0.02175857048690052,
+        "mean_signed_shap": 0.022545723115302695,
+        "feature_shap_pearson_r": -0.7495267089751513
+      },
+      {
+        "rank": 11,
+        "feature": "iy",
+        "mean_abs_shap": 0.04273395569733757,
+        "share_of_total_abs_shap": 0.015949609400327767,
+        "mean_signed_shap": 0.006281374538650516,
+        "feature_shap_pearson_r": -0.11054882190356526
+      },
+      {
+        "rank": 12,
+        "feature": "iz",
+        "mean_abs_shap": 0.04008971234988766,
+        "share_of_total_abs_shap": 0.014962697520464776,
+        "mean_signed_shap": 0.013157652612321198,
+        "feature_shap_pearson_r": -0.8003459064201716
+      },
+      {
+        "rank": 13,
+        "feature": "abs_wind_cross_ms_t",
+        "mean_abs_shap": 0.039898786814394877,
+        "share_of_total_abs_shap": 0.014891438315320608,
+        "mean_signed_shap": 0.0060273362409858,
+        "feature_shap_pearson_r": -0.7068959156543884
+      },
+      {
+        "rank": 14,
+        "feature": "mean_speed_ms_t",
+        "mean_abs_shap": 0.033025212059462905,
+        "share_of_total_abs_shap": 0.012326011578287957,
+        "mean_signed_shap": 0.019329956309915977,
+        "feature_shap_pearson_r": 0.7969085863831974
+      },
+      {
+        "rank": 15,
+        "feature": "aircraft_seconds_t",
+        "mean_abs_shap": 0.03293990320016166,
+        "share_of_total_abs_shap": 0.01229417172255639,
+        "mean_signed_shap": 0.017774517718472188,
+        "feature_shap_pearson_r": 0.9202761069665075
+      },
+      {
+        "rank": 16,
+        "feature": "cell_train_max_flow",
+        "mean_abs_shap": 0.026433761269906056,
+        "share_of_total_abs_shap": 0.009865882068642218,
+        "mean_signed_shap": 0.010292257526954854,
+        "feature_shap_pearson_r": 0.9027591359482652
+      },
+      {
+        "rank": 17,
+        "feature": "ix",
+        "mean_abs_shap": 0.019492642920705565,
+        "share_of_total_abs_shap": 0.007275246012029909,
+        "mean_signed_shap": 0.0025788694501671194,
+        "feature_shap_pearson_r": -0.2909664408291151
+      },
+      {
+        "rank": 18,
+        "feature": "hour_of_day",
+        "mean_abs_shap": 0.018897485054437724,
+        "share_of_total_abs_shap": 0.007053115031089711,
+        "mean_signed_shap": 0.006707339038193094,
+        "feature_shap_pearson_r": -0.2670298839705537
+      },
+      {
+        "rank": 19,
+        "feature": "wind_gust_excess_ms_t",
+        "mean_abs_shap": 0.016441690610955316,
+        "share_of_total_abs_shap": 0.006136538002310696,
+        "mean_signed_shap": 0.011296444198790896,
+        "feature_shap_pearson_r": -0.6672894905277157
+      },
+      {
+        "rank": 20,
+        "feature": "flow_x_neighbor_inflow_t",
+        "mean_abs_shap": 0.008633351537407394,
+        "share_of_total_abs_shap": 0.0032222288480058987,
+        "mean_signed_shap": -0.0016275815606873328,
+        "feature_shap_pearson_r": 0.21014629912241548
+      },
+      {
+        "rank": 21,
+        "feature": "flow_t",
+        "mean_abs_shap": 0.006767877286510876,
+        "share_of_total_abs_shap": 0.0025259772335076364,
+        "mean_signed_shap": 0.004049147017680027,
+        "feature_shap_pearson_r": 0.6407569108188654
+      },
+      {
+        "rank": 22,
+        "feature": "flow_lag2",
+        "mean_abs_shap": 0.004874297736362193,
+        "share_of_total_abs_shap": 0.0018192358682283742,
+        "mean_signed_shap": 0.0024637684784121483,
+        "feature_shap_pearson_r": 0.8781558902322321
+      },
+      {
+        "rank": 23,
+        "feature": "flow_lag3",
+        "mean_abs_shap": 0.004705105144154675,
+        "share_of_total_abs_shap": 0.001756088057193718,
+        "mean_signed_shap": 0.0023485881692901778,
+        "feature_shap_pearson_r": 0.9130575500471563
+      },
+      {
+        "rank": 24,
+        "feature": "flow_lag1",
+        "mean_abs_shap": 0.0027778406955757187,
+        "share_of_total_abs_shap": 0.0010367744653586527,
+        "mean_signed_shap": 0.0003859520390122398,
+        "feature_shap_pearson_r": -0.06840605057790569
+      },
+      {
+        "rank": 25,
+        "feature": "is_terminal_approach_num",
+        "mean_abs_shap": 0.0016840892909989053,
+        "share_of_total_abs_shap": 0.0006285532417580744,
+        "mean_signed_shap": 0.0007303659922999889,
+        "feature_shap_pearson_r": 0.6184474392486923
+      },
+      {
+        "rank": 26,
+        "feature": "heading_dispersion_t",
+        "mean_abs_shap": 0.001642767753786356,
+        "share_of_total_abs_shap": 0.0006131307898084102,
+        "mean_signed_shap": 0.0004607098227268902,
+        "feature_shap_pearson_r": 0.4470643070341921
+      },
+      {
+        "rank": 27,
+        "feature": "hazard_t",
+        "mean_abs_shap": 0.0,
+        "share_of_total_abs_shap": 0.0,
+        "mean_signed_shap": 0.0,
+        "feature_shap_pearson_r": 0.0
+      }
+    ]
+  },
+  "y_hazard_lgbm_binary": {
+    "background_split": "train",
+    "explained_split": "test_active_corridor",
+    "n_background_rows": 512,
+    "n_explained_rows": 1024,
+    "n_test_active_total": 49127,
+    "expected_value_raw_margin": -8.572640580819522,
+    "max_abs_additivity_error": 4.6237842887819625e-07,
+    "mean_abs_additivity_error": 1.1324535414690179e-07,
+    "additivity_verified_lt_1e4": true,
+    "feature_importance": [
+      {
+        "rank": 1,
+        "feature": "cell_train_hazard_rate",
+        "mean_abs_shap": 1.475887770052617,
+        "share_of_total_abs_shap": 0.5294771065808869,
+        "mean_signed_shap": 0.4590421425717659,
+        "feature_shap_pearson_r": 0.6564555830431744
+      },
+      {
+        "rank": 2,
+        "feature": "flow_roll4_mean_t",
+        "mean_abs_shap": 0.28579411121995996,
+        "share_of_total_abs_shap": 0.10252909615289095,
+        "mean_signed_shap": 0.14071664592558214,
+        "feature_shap_pearson_r": 0.7639713149819671
+      },
+      {
+        "rank": 3,
+        "feature": "neighbor_inflow_t",
+        "mean_abs_shap": 0.21517837681589636,
+        "share_of_total_abs_shap": 0.07719558808403894,
+        "mean_signed_shap": 0.1809121413880711,
+        "feature_shap_pearson_r": 0.7117294846479725
+      },
+      {
+        "rank": 4,
+        "feature": "window_idx",
+        "mean_abs_shap": 0.1808762270301337,
+        "share_of_total_abs_shap": 0.06488963678706308,
+        "mean_signed_shap": 0.02472020096240675,
+        "feature_shap_pearson_r": -0.1651090025161892
+      },
+      {
+        "rank": 5,
+        "feature": "has_active_neighborhood_num",
+        "mean_abs_shap": 0.1735541545943201,
+        "share_of_total_abs_shap": 0.06226283154742618,
+        "mean_signed_shap": 0.1735541545943201,
+        "feature_shap_pearson_r": 0.0
+      },
+      {
+        "rank": 6,
+        "feature": "wind_cross_ms_t",
+        "mean_abs_shap": 0.0894575794356968,
+        "share_of_total_abs_shap": 0.03209305021861787,
+        "mean_signed_shap": -0.02329929681780789,
+        "feature_shap_pearson_r": 0.6832836643517484
+      },
+      {
+        "rank": 7,
+        "feature": "cell_train_max_flow",
+        "mean_abs_shap": 0.06268523884500571,
+        "share_of_total_abs_shap": 0.022488430057118886,
+        "mean_signed_shap": 0.016844337533582388,
+        "feature_shap_pearson_r": 0.8526230367068258
+      },
+      {
+        "rank": 8,
+        "feature": "aircraft_seconds_t",
+        "mean_abs_shap": 0.05680908776934062,
+        "share_of_total_abs_shap": 0.0203803514264081,
+        "mean_signed_shap": 0.018992644163210136,
+        "feature_shap_pearson_r": 0.7972122007895566
+      },
+      {
+        "rank": 9,
+        "feature": "abs_wind_cross_ms_t",
+        "mean_abs_shap": 0.043569512954713216,
+        "share_of_total_abs_shap": 0.015630632709679262,
+        "mean_signed_shap": 0.0013783571277995316,
+        "feature_shap_pearson_r": -0.4686317950748538
+      },
+      {
+        "rank": 10,
+        "feature": "wind_along_ms_t",
+        "mean_abs_shap": 0.042717743011828846,
+        "share_of_total_abs_shap": 0.015325058875420235,
+        "mean_signed_shap": 0.0035888611559033168,
+        "feature_shap_pearson_r": 0.313655549686393
+      },
+      {
+        "rank": 11,
+        "feature": "cell_train_mean_flow",
+        "mean_abs_shap": 0.027767868788253675,
+        "share_of_total_abs_shap": 0.009961767500382577,
+        "mean_signed_shap": 0.008955376825974182,
+        "feature_shap_pearson_r": 0.663272068305646
+      },
+      {
+        "rank": 12,
+        "feature": "iy",
+        "mean_abs_shap": 0.02219011364853568,
+        "share_of_total_abs_shap": 0.007960738890673814,
+        "mean_signed_shap": 0.0059861371734935,
+        "feature_shap_pearson_r": -0.41190970562340695
+      },
+      {
+        "rank": 13,
+        "feature": "iz",
+        "mean_abs_shap": 0.02059099504639167,
+        "share_of_total_abs_shap": 0.007387052525271723,
+        "mean_signed_shap": 0.005075314943029985,
+        "feature_shap_pearson_r": -0.8071795764881902
+      },
+      {
+        "rank": 14,
+        "feature": "ix",
+        "mean_abs_shap": 0.018285867813179583,
+        "share_of_total_abs_shap": 0.00656008443019873,
+        "mean_signed_shap": 0.004732652003365791,
+        "feature_shap_pearson_r": 0.25831600244934133
+      },
+      {
+        "rank": 15,
+        "feature": "wind_gust_ms_t",
+        "mean_abs_shap": 0.016183991681266274,
+        "share_of_total_abs_shap": 0.005806032993972512,
+        "mean_signed_shap": 0.0015508849110075166,
+        "feature_shap_pearson_r": -0.24466709050818544
+      },
+      {
+        "rank": 16,
+        "feature": "hour_of_day",
+        "mean_abs_shap": 0.012951645863626099,
+        "share_of_total_abs_shap": 0.004646423743377572,
+        "mean_signed_shap": 0.004087588673170467,
+        "feature_shap_pearson_r": -0.3545006456966816
+      },
+      {
+        "rank": 17,
+        "feature": "mean_speed_ms_t",
+        "mean_abs_shap": 0.009339078932667427,
+        "share_of_total_abs_shap": 0.0033504095580539827,
+        "mean_signed_shap": 0.004603454172355966,
+        "feature_shap_pearson_r": 0.3257767112644175
+      },
+      {
+        "rank": 18,
+        "feature": "flow_lag3",
+        "mean_abs_shap": 0.009265047013627625,
+        "share_of_total_abs_shap": 0.0033238504882634476,
+        "mean_signed_shap": 0.003973395064074625,
+        "feature_shap_pearson_r": 0.7005003931720781
+      },
+      {
+        "rank": 19,
+        "feature": "flow_lag2",
+        "mean_abs_shap": 0.005616071118146326,
+        "share_of_total_abs_shap": 0.0020147745284742023,
+        "mean_signed_shap": 0.0018038392039247952,
+        "feature_shap_pearson_r": 0.6253600188626863
+      },
+      {
+        "rank": 20,
+        "feature": "flow_lag1",
+        "mean_abs_shap": 0.004911490880969288,
+        "share_of_total_abs_shap": 0.0017620052374045477,
+        "mean_signed_shap": -1.4749283272968983e-05,
+        "feature_shap_pearson_r": -0.338546996393905
+      },
+      {
+        "rank": 21,
+        "feature": "flow_x_neighbor_inflow_t",
+        "mean_abs_shap": 0.00418673842287226,
+        "share_of_total_abs_shap": 0.0015019991296996787,
+        "mean_signed_shap": 0.0018601925292558164,
+        "feature_shap_pearson_r": 0.7172105688993485
+      },
+      {
+        "rank": 22,
+        "feature": "wind_gust_excess_ms_t",
+        "mean_abs_shap": 0.0031355964180423135,
+        "share_of_total_abs_shap": 0.0011249002481884163,
+        "mean_signed_shap": 0.0011220436993255312,
+        "feature_shap_pearson_r": -0.239482421432559
+      },
+      {
+        "rank": 23,
+        "feature": "is_terminal_approach_num",
+        "mean_abs_shap": 0.002538828587405978,
+        "share_of_total_abs_shap": 0.0009108088310242137,
+        "mean_signed_shap": -0.00018081464738675668,
+        "feature_shap_pearson_r": -0.8731263037450891
+      },
+      {
+        "rank": 24,
+        "feature": "heading_dispersion_t",
+        "mean_abs_shap": 0.002456412428431424,
+        "share_of_total_abs_shap": 0.0008812419016988208,
+        "mean_signed_shap": 0.0008721789566495282,
+        "feature_shap_pearson_r": 0.11531505871747916
+      },
+      {
+        "rank": 25,
+        "feature": "flow_t",
+        "mean_abs_shap": 0.000843339434845547,
+        "share_of_total_abs_shap": 0.0003025493759675652,
+        "mean_signed_shap": -0.00045039758919990236,
+        "feature_shap_pearson_r": -0.5169441910731514
+      },
+      {
+        "rank": 26,
+        "feature": "visibility_sm_t",
+        "mean_abs_shap": 0.0006427390954342194,
+        "share_of_total_abs_shap": 0.00023058368220287806,
+        "mean_signed_shap": 0.0003994562506033361,
+        "feature_shap_pearson_r": -0.11989821253938429
+      },
+      {
+        "rank": 27,
+        "feature": "hazard_t",
+        "mean_abs_shap": 8.34698870111339e-06,
+        "share_of_total_abs_shap": 2.9944955949945376e-06,
+        "mean_signed_shap": 4.039088110197042e-06,
+        "feature_shap_pearson_r": 0.9916164095445238
+      }
+    ]
+  }
+}
