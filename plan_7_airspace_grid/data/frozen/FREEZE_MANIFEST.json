@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "frozen_at_utc": "2026-12-10T06:23:58+00:00",
+  "frozen_at_utc": "2026-12-10T07:09:52+00:00",
   "random_seed": 42,
   "summary": {
     "faa": {
@@ -204,32 +204,32 @@
   "artifacts": {
     "faa_incidents.parquet": {
       "relative_path": "data/frozen/faa_incidents.parquet",
-      "size_bytes": 1307165,
-      "sha256": "e9135d1e02fd031580403b6d8ca1d8732053a42aac6722ace1fb1b88980e60a2",
+      "size_bytes": 1312987,
+      "sha256": "ef7ed7f3466d24e2b82bf97e241b147b46247db18d07adbb45562de7da2e2e15",
       "row_count": 10405
     },
     "faa_airport_quarter.parquet": {
       "relative_path": "data/frozen/faa_airport_quarter.parquet",
-      "size_bytes": 87513,
-      "sha256": "c241eb4c7aeacf5402940343035b224d6dc0fe744ca66c225a17cd7a0e2dce8c",
+      "size_bytes": 87455,
+      "sha256": "1f40bcb28c30b901a99adc436e80799ea9c3d7c553da16b96b2d72add45242fb",
       "row_count": 3582
     },
     "faa_hub_grids.gpkg": {
       "relative_path": "data/frozen/faa_hub_grids.gpkg",
       "size_bytes": 1220608,
-      "sha256": "653afea45650b1f669cb73b78b233c6f79bea5454bd5efa6abe7ed03411a76fb",
+      "sha256": "d0fc666df96341d4370288b73eb4ba0210ca96062fcc208a78b6433f71823e71",
       "row_count": 3781
     },
     "faa_gold_audit_240.csv": {
       "relative_path": "data/frozen/faa_gold_audit_240.csv",
-      "size_bytes": 145812,
-      "sha256": "f341f10f5d87fd2df0d77970bf07330585cc7c6164b227aea947e86372aba014",
+      "size_bytes": 152560,
+      "sha256": "3dc96c970e69dbf5737163c910bc7d4ed75a9e4124df23ff965a0cb8ec9035bf",
       "row_count": 240
     },
     "trajair_3d_panel.parquet": {
       "relative_path": "data/frozen/trajair_3d_panel.parquet",
-      "size_bytes": 5189964,
-      "sha256": "b3e25634ef430e26ada4eae50c66cbadb8fb49684fbfb10d27061b3dcd0266fb",
+      "size_bytes": 5189923,
+      "sha256": "4b41fba09c16d3ca584872aebf0fbaef98a6f87f27eb1467cfe2e805f849b367",
       "row_count": 2138304
     },
     "trajair_graph_edges.csv": {
@@ -240,20 +240,20 @@
     },
     "trajair_val_flight_paths.parquet": {
       "relative_path": "data/frozen/trajair_val_flight_paths.parquet",
-      "size_bytes": 264328,
-      "sha256": "f246036952e25af5debf85509a48b119af14c99e5beee64397f5161dca185288",
+      "size_bytes": 264316,
+      "sha256": "7c8a9154080b4c4984cfaccb0f1592ae07c9e3dbe4d9bf7fbed307d96e048e4c",
       "row_count": 20067
     },
     "trajair_test_flight_paths.parquet": {
       "relative_path": "data/frozen/trajair_test_flight_paths.parquet",
-      "size_bytes": 286928,
-      "sha256": "c89fe4a2a8265b273bb17a87f6280dcd7e757d80cd7f1546ffb1b5755a7523db",
+      "size_bytes": 286938,
+      "sha256": "a97857960b8d808c3c690060795ef19f4c0462035371c8b61eb71889e6b27525",
       "row_count": 22365
     },
     "hengqin_macao_h3_grid.gpkg": {
       "relative_path": "data/frozen/hengqin_macao_h3_grid.gpkg",
       "size_bytes": 413696,
-      "sha256": "9b6da1605bcf4ae68284f92c23232b4a5b24edd8e8f1fbb102f5618c49061ca4",
+      "sha256": "42aca1d19b49d15ce89e470f7db9c31df71ccce57c6ffe5213ab305392f27093",
       "row_count": 672
     },
     "hengqin_macao_wind_hourly.parquet": {
@@ -264,8 +264,8 @@
     },
     "feature_manifest.json": {
       "relative_path": "data/frozen/feature_manifest.json",
-      "size_bytes": 65083,
-      "sha256": "d5e1903169d7ed2e73453f1d31f0acef70f2a8196e719a8aa15dd7a2b50c9dfe"
+      "size_bytes": 65081,
+      "sha256": "cd892029761ca4f6ee982ec577d6bbb9d35d1ce8d5a3c178a11b65691b873e15"
     },
     "data_dictionary.md": {
       "relative_path": "data/frozen/data_dictionary.md",

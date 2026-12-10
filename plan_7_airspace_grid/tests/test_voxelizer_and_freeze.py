@@ -465,3 +465,46 @@ def test_chronological_split_zero_day_overlap_and_sha256_freeze(
             verify_freeze_manifest(tmp_project_paths.frozen_dir)
     finally:
         edges_file.write_bytes(orig_bytes)
+
+
+def test_kinematic_heading_fallback_aligns_with_runway_true_north() -> None:
+    """Regression: pure +X Runway 08 track with NaN ADS-B Heading yields 79.0 deg True North."""
+    import math
+
+    from airspace_grid.config import GRID_3D_SPEC, KBTP_ORIGIN, KBTP_RUNWAY_HEADING_DEG
+    from airspace_grid.grid.trajair_voxelizer import (
+        FT_TO_M,
+        _stream_and_interpolate_day_csv,
+        _wgs84_radii_km,
+    )
+
+    lat0, lon0, elev_m = KBTP_ORIGIN
+    km_lat, km_lon = _wgs84_radii_km(lat0)
+    theta = math.radians(KBTP_RUNWAY_HEADING_DEG)
+    alt_ft = (elev_m + 120.0) / FT_TO_M  # 120 m AGL (>= 50 m gate)
+
+    # Pure +X trajectory (y_km = 0.0) advancing at 50 m/s along Runway 08 (79.0 deg True North)
+    lines = ["ID,Time,Date,Altitude,Speed,Heading,Lat,Lon"]
+    for step in range(5):
+        x_km = -0.4 + step * 0.20  # 200 m every 4 s = 50 m/s
+        east_km = x_km * math.sin(theta)
+        north_km = x_km * math.cos(theta)
+        lat = lat0 + north_km / km_lat
+        lon = lon0 + east_km / km_lon
+        lines.append(
+            f"AC_NAN_HDG,14:00:{step * 4:02d},09/18/2020,{alt_ft:.2f},97.2,,{lat:.7f},{lon:.7f}"
+        )
+    csv_bytes = ("\n".join(lines) + "\n").encode("utf-8")
+
+    tracks = _stream_and_interpolate_day_csv(
+        csv_bytes,
+        spec=GRID_3D_SPEC,
+        origin=KBTP_ORIGIN,
+        runway_heading_deg=KBTP_RUNWAY_HEADING_DEG,
+    )
+    assert not tracks.empty
+    derived_deg = (
+        np.degrees(np.arctan2(tracks["sin_hdg"].to_numpy(), tracks["cos_hdg"].to_numpy())) % 360.0
+    )
+    np.testing.assert_allclose(derived_deg, KBTP_RUNWAY_HEADING_DEG, atol=0.25)
+

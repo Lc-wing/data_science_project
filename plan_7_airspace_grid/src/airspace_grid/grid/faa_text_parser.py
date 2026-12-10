@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import re
+from pathlib import Path
 from typing import Any
 
 import geopandas as gpd
@@ -13,8 +16,14 @@ import pandas as pd
 from airspace_grid.config import FAA_SPLIT_QUARTERS, RANDOM_SEED
 from airspace_grid.ingest.faa_sightings import quarter_sort_key
 
+VERIFIED_GOLD_240_PATH: Path = Path(__file__).with_name("faa_gold_240_verified.json")
+
+_UNITLESS_COMMA_ALT_RE = re.compile(
+    r"\b(BOUND\s+(?:AT\s+)?|AT\s+)([1-9]\d?,\d{3})\b(?!\s*(?:FEET|FT|'))",
+    re.IGNORECASE,
+)
 _SPACE_COMMA_DIGITS_RE = re.compile(r"(\d),\s*(\d{3})\b")
-_APOSTROPHE_FT_RE = re.compile(r"\b(\d{2,5})'\s*(?:FEET|FT)?\b", re.IGNORECASE)
+_APOSTROPHE_FT_RE = re.compile(r"\b(\d{2,5})'(?:\s*(?:FEET|FT)\b)?", re.IGNORECASE)
 _COMPACT_FT_RE = re.compile(r"\b(\d{2,5})(FEET|FT)\b", re.IGNORECASE)
 _BOILERPLATE_400_RE = re.compile(
     r"\bADVISE\s+OPERATIONS\s+BELOW\s+400\s*(?:FEET|FT)(?:\s+AGL)?\b",
@@ -536,65 +545,126 @@ _STATE_BBOX: dict[str, tuple[float, float, float, float]] = {
 }
 
 _APPROACH_DEPARTURE_RE = re.compile(
-    r"\b(?:FINAL|SHORT\s+FINAL|MILE\s+FINAL|APPROACH|APCH|ILS|RNAV|LOCALIZER|GLIDESLOPE|"
+    r"\b(?:FINAL|SHORT\s+FINAL|MILE\s+FINAL|"
+    r"(?:APPROACH|APCH)(?!\s+(?:ADVISED|CONTROL|TRACON|FACILITY))|"
+    r"ILS|RNAV|LOCALIZER|GLIDESLOPE|"
     r"BASE\s+LEG|LEFT\s+BASE|RIGHT\s+BASE|DOWNWIND|CROSSWIND\s+LEG|"
     r"DEPART(?:ING|URE|ED)|CLIMB\s*OUT|INITIAL\s+CLIMB|TAKE\s*-?\s*OFF|TAKING\s+OFF|"
-    r"RUNWAY|RWY\s*\d{1,2}[LRC]?|LANDING|LANDED|TOUCHDOWN)\b",
+    r"RUNWAY|RWY\s*\d{1,2}[LRC]?|"
+    r"(?:LANDING|LANDED)(?!\s+(?:[A-Z0-9]{3,4}\s+)?WITHOUT\s+(?:FURTHER\s+)?INCIDENT)|"
+    r"TOUCHDOWN)\b",
+    re.IGNORECASE,
+)
+
+_NO_ACFT_RE = re.compile(
+    r"\bNO\s+(?:ACFT|AIRCRAFT)[S]?\s+(?:INVOLVED|OBSERVED|AFFECTED|IMPACTED|"
+    r"CONFLICT[S]?|IN\s+(?:THE\s+)?(?:AREA|VICINITY))\b",
+    re.IGNORECASE,
+)
+
+_NEGATED_NMAC_RE = re.compile(
+    r"\b(?:NO|NEG(?:ATIVE)?|NOT|NEVER)\b[^.,;\n]{0,40}?\bNMAC\b",
     re.IGNORECASE,
 )
 
 _NEGATED_EVASIVE_RE = re.compile(
     r"\b(?:NO|WITHOUT|NONE|NEGATIVE)\s+EVASIVE(?:\s+[A-Z]+)?\b|"
-    r"\bNOT\b[^.\n]{0,25}?\bEVASIVE(?:\s+[A-Z]+)?\b|"
-    r"\bEVASIVE(?:\s+[A-Z]+)?[^.\n]{0,45}?"
-    r"\b(?:NOT\s+REPORTED|NONE|NEGATIVE|NOT\s+TAKEN|NOT\s+REQUIRED|NOT\s+NEEDED|UNKN|UNKNOWN)\b",
+    r"\bNOT\b[^.,;\n]{0,25}?\bEVASIVE(?:\s+[A-Z]+)?\b|"
+    r"\bEVASIVE(?:\s+[A-Z]+)?[^.,;\n]{0,45}?"
+    r"\b(?:NOT\s+REPORTED|NONE|NEGATIVE|NOT\s+TAKEN|NOT\s+REQUIRED|NOT\s+NEEDED|"
+    r"WAS\s+NOT\s+TAKEN|TAKEND|UNKN|UNKNOWN)\b|"
+    r"\b(?:NO\s+(?:ACTION[S]?|CHANGES?)|ACTION[S]?\s+(?:WAS|WERE)\s+NOT\s+TAKEN)\b"
+    r"[^.,;\n]{0,45}?\bTO\s+AVOID\b|"
+    r"\bNO\s+TCAS\s+RA\b",
     re.IGNORECASE,
 )
 
 _POSITIVE_EVASIVE_RE = re.compile(
     r"\bEVASIVE\b|"
-    r"\b(?:DEVIAT(?:E|ED|ING)|MANEUVER(?:ED|ING)?|TURN(?:ED)?|CLIMB(?:ED)?|DESCEND(?:ED)?|"
-    r"BANK(?:ED)?|SWERV(?:ED)?|PULL(?:ED)?\s+UP|DIV(?:E|ED))\b[^.\n]{0,45}?\bTO\s+AVOID\b|"
-    r"\b(?:ABORTED\s+(?:APPROACH|LANDING|TAKEOFF)|GO-?AROUND|WENT\s+AROUND|"
-    r"TCAS\s+RA|RESOLUTION\s+ADVISORY)\b",
+    r"\b(?:ACTION[S]?|DEVIAT(?:E|ED|ING)|MANEUVER(?:ED|ING)?|TURN(?:ED)?|"
+    r"CLIMB(?:ED)?|DESCEND(?:ED)?|BANK(?:ED)?|SWERV(?:ED)?|PULL(?:ED)?\s+UP|"
+    r"DIV(?:E|ED)|DIVERT(?:ED|ING)?|VEER(?:ED)?|CONTINUED\s+UPWIND|"
+    r"ISSUED\s+[^.\n]{0,20}?(?:HEADING|VECTOR[S]?))\b[^.\n]{0,45}?\bTO\s+AVOID\b|"
+    r"\b(?:ABORTED\s+(?:APPROACH|LANDING|TAKEOFF)|GO[-\s]+AROUND|WENT\s+AROUND|"
+    r"ELECTED\s+TO\s+CHANGE\s+RUNWAYS|TCAS\s+RA|RESOLUTION\s+ADVISORY)\b",
     re.IGNORECASE,
 )
 
 _CLOSE_PHRASE_RE = re.compile(
     r"\b(?:NMAC|NEAR\s+MISS|NEAR\s+MID-?AIR|DANGEROUSLY\s+CLOSE|SAME\s+ALTITUDE|CO-?ALTITUDE|"
-    r"DIRECTLY\s+(?:OVER(?:HEAD)?|UNDER(?:NEATH)?|ABOVE|BELOW|IN\s+FRONT)|OVERHEAD|"
-    r"(?:FLEW|PASSED)\s+UNDERNEATH)\b",
+    r"DIRECTLY\s+(?:OVERHEAD|UNDERNEATH|(?:OVER|UNDER|ABOVE|BELOW|IN\s+FRONT(?:\s+OF)?)\s+"
+    r"(?:THE\s+|HIS\s+|HER\s+|THEIR\s+|OUR\s+)?"
+    r"(?:ACFT|AIRCRAFT|PLANE|JET|HELO|HELICOPTER|COCKPIT|NOSE|US|HIM|HER|THEM))|"
+    r"OVERHEAD|(?:FLEW|PASSED)\s+UNDERNEATH|"
+    r"FLEW\s+RIGHT\s+OVER(?:\s+TOP\s+OF)?\s+(?:THE\s+)?(?:ACFT|AIRCRAFT|THEM|US|HIM|HER))\b",
     re.IGNORECASE,
 )
 
 _PROXIMITY_FT_RE = re.compile(
     r"(?<!\bAT\s)\b(?:WITHIN|PASSED(?:\s+WITHIN)?)\s+(\d{1,4})\s*(?:FEET|FT)\b|"
     r"\b(\d{1,4})\s*(?:FEET|FT)\s+(?:LATERAL|VERTICAL|HORIZONTALLY|VERTICALLY|"
-    r"OFF\s+(?:THE\s+)?(?:LEFT|RIGHT|NOSE|WING)|AWAY|SEPARATION|"
-    r"FROM\s+(?:THE\s+)?(?:ACFT|AIRCRAFT|UAS|DRONE))\b",
+    r"OFF\s+(?:THE\s+|THEIR\s+|HIS\s+|HER\s+)?(?:LEFT|RIGHT|NOSE|WING)|AWAY|SEPARATION|"
+    r"FROM\s+(?:THE\s+)?(?:ACFT|AIRCRAFT|UAS|DRONE|\d{1,2}\s+O'CLOCK))\b",
+    re.IGNORECASE,
+)
+
+_CLOSEST_PROX_FT_RE = re.compile(
+    r"\bCLOSEST\s+PROXIMITY\b[^.\n]{0,45}?"
+    r"(?:\bAT\s+00([1-5])\b|\b~?(\d{1,5})\s*(?:FEET|FT)\b)",
     re.IGNORECASE,
 )
 
 _ALT_TOKEN_PAT = r"(?:FL\s*\d{2,3}|\d{1,5}\s*(?:FEET|FT))"
 _SAME_ALT_RE = re.compile(r"\b(?:SAME\s+ALTITUDE|CO-?ALTITUDE)\b", re.IGNORECASE)
+
 _REL_OFFSET_RE = re.compile(
     r"\b(\d{1,5})\s*(?:FEET|FT)\s+(BELOW|ABOVE|UNDER(?:NEATH)?|OVER)\b",
     re.IGNORECASE,
 )
-_DUAL_UAS_FIRST_RE = re.compile(
-    rf"\b(?:REPORTED|OBSERVED|SAW|SIGHTED|SPOTTED)\b[^.\n]{{0,85}}?"
-    rf"\b(?:UAS|DRONE|QUAD-?COPTER|UNMANNED|BALLOON|OBJECT)\b[^.\n]{{0,55}}?"
-    rf"\bAT\s+({_ALT_TOKEN_PAT})[^.\n]{{0,65}}?\bWHILE\b[^.\n]{{0,55}}?\bAT\s+({_ALT_TOKEN_PAT})",
+_REL_BY_OFFSET_RE = re.compile(
+    r"\b(BELOW|UNDER(?:NEATH)?|ABOVE|OVER)\s+"
+    r"(?:THE\s+|HIS\s+|HER\s+|THEIR\s+|OUR\s+)?"
+    r"(?:ACFT|AIRCRAFT|PLANE|JET|HELO|HELICOPTER|HIM|HER|THEM|US)\s+"
+    r"BY\s+(?:APPROX(?:\.|IMATELY)?\s+)?(\d{1,5})\s*(?:FEET|FT)\b",
     re.IGNORECASE,
 )
-_DUAL_ACFT_FIRST_RE = re.compile(
-    rf"\b(?:WHILE|AT)\s+({_ALT_TOKEN_PAT})[^.\n]{{0,70}}?"
-    rf"\b(?:REPORTED|OBSERVED|SAW|SIGHTED)\b[^.\n]{{0,65}}?"
-    rf"\b(?:UAS|DRONE|QUAD-?COPTER|UNMANNED)\b[^.\n]{{0,45}}?\bAT\s+({_ALT_TOKEN_PAT})",
+_AT_PREFIX_END_RE = re.compile(
+    r"\b(?:AT|OUT\s+OF|THROUGH|ALTITUDE(?:\s+OF)?)"
+    r"(?:\s+AN\s+ALTITUDE\s+OF)?(?:\s+APPROX(?:\.|IMATELY)?)?\s*$",
     re.IGNORECASE,
 )
+_GROUND_SURFACE_AFTER_ABOVE_RE = re.compile(
+    r"^\s*(?:THE\s+)?(?:GROUND|AGL|MSL|SEA\s+LEVEL|FIELD|SURFACE|TREES?|WATER|LAKE|RIVER|"
+    r"OCEAN|BAY|BUILDING[S]?|ROOF[S]?|TOWER|BRIDGE|HIGHWAY|FREEWAY|ROAD|STREET|PARK|"
+    r"STADIUM|AIRPORT|ARPT|RUNWAY|RWY|HELIPAD|TERMINAL)\b",
+    re.IGNORECASE,
+)
+_ACFT_OBJECT_AFTER_OVER_RE = re.compile(
+    r"^\s*(?:TOP\s+OF\s+)?(?:THE\s+|HIS\s+|HER\s+|THEIR\s+|OUR\s+)?"
+    r"(?:ACFT|AIRCRAFT|PLANE|JET|HELO|HELICOPTER|COCKPIT|CANOPY|FUSELAGE|NOSE|WING[S]?|"
+    r"HIM|HER|THEM|US)\b",
+    re.IGNORECASE,
+)
+_NON_ALT_SUFFIX_RE = re.compile(
+    r"^\s*(?:AWAY|LATERAL(?:LY)?|HORIZONTAL(?:LY)?|VERTICAL(?:LY)?|SEPARATION|"
+    r"BELOW\b|UNDER(?:NEATH)?\b|"
+    r"OFF\s+(?:THE\s+|THEIR\s+|HIS\s+|HER\s+|OUR\s+)?(?:LEFT|RIGHT|NOSE|WING|SIDE|ACFT|AIRCRAFT)\b|"
+    r"FROM\s+(?:THE\s+|THEIR\s+|HIS\s+|HER\s+|OUR\s+)?(?:ACFT|AIRCRAFT|PLANE|HELO|UAS|DRONE|HIM|HER|THEM|US)\b)",
+    re.IGNORECASE,
+)
+_PROX_PREFIX_END_RE = re.compile(
+    r"\b(?:WITHIN|PASSED(?:\s+WITHIN)?|CLOSEST\s+PROXIMITY(?:\s+WAS|\s+OF|\s+AT)?)\s*~?\s*$",
+    re.IGNORECASE,
+)
+
 _RANGE_ALT_RE = re.compile(
-    r"\bBETWEEN\s+(\d{1,5})\s*(?:-|TO|AND)\s*(\d{1,5})\s*(?:FEET|FT)\b",
+    r"\bBETWEEN\s+(?:FL\s*(\d{2,3})\s*(?:-|TO|AND)\s*FL\s*(\d{2,3})|"
+    r"(\d{1,5})(?:\s*(?:FEET|FT))?\s*(?:-|TO|AND)\s*(\d{1,5})\s*(?:FEET|FT))\b",
+    re.IGNORECASE,
+)
+_UAS_DIRECT_RANGE_RE = re.compile(
+    r"\b(?:UAS|DRONE|QUAD[-\s]?COPTER|UNMANNED|BALLOON|OBJECT)\b[^.\n]{0,35}?"
+    r"\b(?:AT\s+)?(\d{1,5})(?:\s*(?:FEET|FT))?\s*(?:-|TO)\s*(\d{1,5})\s*(?:FEET|FT)\b",
     re.IGNORECASE,
 )
 _SURFACE_TO_ALT_RE = re.compile(
@@ -602,26 +672,115 @@ _SURFACE_TO_ALT_RE = re.compile(
     re.IGNORECASE,
 )
 _ANY_AT_ALT_RE = re.compile(
-    rf"\b(?:AT|OUT\s+OF|THROUGH|APPROX(?:\.|IMATELY)?|ALTITUDE(?:\s+OF)?)"
-    rf"\s+(?:AN\s+ALTITUDE\s+OF\s+)?({_ALT_TOKEN_PAT})",
+    rf"\b(?:(?:AT|OUT\s+OF|THROUGH|ALTITUDE(?:\s+OF)?)"
+    rf"\s+(?:AN\s+ALTITUDE\s+OF\s+)?(?:APPROX(?:\.|IMATELY)?\s+)?"
+    rf"|BOUND\s+|APPROX(?:\.|IMATELY)?\s+)({_ALT_TOKEN_PAT})",
+    re.IGNORECASE,
+)
+_UNPREFIXED_OVER_PLACE_ALT_RE = re.compile(
+    r"\b(?:UAS|DRONE|QUAD[-\s]?COPTER|UNMANNED|BALLOON|OBJECT|HOVERING|OPERATING|FLYING)\b"
+    r"[^.\n]{0,35}?\b(\d{2,5})\s*(?:FEET|FT)\s+(?:AGL\b|MSL\b|OVER\b)",
     re.IGNORECASE,
 )
 _FL_ANY_RE = re.compile(r"\bFL\s*(\d{2,3})\b", re.IGNORECASE)
+_NON_ZERO_AGL_RE = re.compile(r"\b([1-9]\d{1,4})\s*(AGL|MSL)\b", re.IGNORECASE)
 
-_SENTENCE_SPLIT_RE = re.compile(r"(?<!\d)\.(?!\d)(?=\s|[A-Z]|$)|\n+")
+_ACFT_ROLE_CTX_RE = re.compile(
+    r"\b(?:CLIMBING|DESCENDING|LEVEL|MAINTAINING|CRUISING|HEADING\s+\d{1,3}|"
+    r"[NSEW]{1,3}\s+BOUND|(?:NORTH|SOUTH|EAST|WEST)BOUND|INBOUND|OUTBOUND|"
+    r"ON\s+(?:SHORT\s+FINAL|\d+\s+MILE\s+FINAL|FINAL|APPROACH|APCH|BASE|DOWNWIND|"
+    r"DEPARTURE|CLIMB\s*OUT))\s*$",
+    re.IGNORECASE,
+)
+_UAS_ENTITY_RE = re.compile(
+    r"\b(?:UAS|SUAS|DRONE[S]?|QUAD[-\s]?COPTER|HEXACOPTER|OCTOCOPTER|ROTORCRAFT|"
+    r"UNMANNED|BALLOON[S]?|OBJECT[S]?|TARGET|HOVERING)\b",
+    re.IGNORECASE,
+)
+
+# Decimal-safe splitter: splits after `RUNWAY 20.` / `FL180.` without splitting `0.25` / `.25`
+_SENTENCE_SPLIT_RE = re.compile(
+    r"\.(?!\d)(?=\s|$)|(?<=\w{2})\.(?!\d)(?=[A-Z(]{2})|;|\n+"
+)
 _OUTCOME_SENTENCE_RE = re.compile(
     r"\bEVASIVE\b|"
-    r"\b(?:DEVIAT(?:E|ED|ING)|MANEUVER(?:ED|ING)?|TURN(?:ED)?|CLIMB(?:ED)?|DESCEND(?:ED)?|"
-    r"BANK(?:ED)?|SWERV(?:ED)?)\b[^.\n]{0,45}?\bTO\s+AVOID\b|"
-    r"\b(?:PIC|PILOT)\s+REPORTED\s+NMAC\b|"
-    r"\bNOTIFI?ED\b|"
-    r"\bLEO\s+(?:NOTIFICATION|INFORMATION)\b|"
+    r"\bTO\s+AVOID\b|"
+    r"\b(?:GO[-\s]+AROUND|WENT\s+AROUND|ABORTED\s+(?:APPROACH|LANDING|TAKEOFF)|"
+    r"ELECTED\s+TO\s+CHANGE\s+RUNWAYS|TCAS\s+RA|RESOLUTION\s+ADVISORY)\b|"
+    r"\bNMAC\b|"
+    r"\b(?:NOTIFI?ED|NTFY?D|NTFD)\b|"
+    r"\b(?:LEO[S]?|PD|POLICE|SHERIFF|DPS|SECURITY|LAW\s+ENFORCEMENT)\b"
+    r"[^.\n]{0,35}?\b(?:NOTIFICATION|INFORMATION)\b|"
     r"\bLAW\s+ENFORCEMENT\b|"
     r"\bDEN\s+ADVISED\b|"
-    r"\bWOC\s+(?:\d|[A-Z]{2}/[A-Z]{2})|"
+    r"\bWOC\s+(?:\d|[A-Z]{2}/[A-Z]{2})\b|"
     r"^(?:[A-Z0-9 .'-]{2,40}\s+)?(?:PD|POLICE|SHERIFF|DPS|HIGHWAY\s+PATROL|STATE\s+POLICE)"
     r"(?:\s+AVIATION(?:\s+UNIT)?)?$",
     re.IGNORECASE,
+)
+
+_PRIMARY_CONTEXT_RE = re.compile(
+    r"\b(?:INFO\s+FROM\s+FAA\s+OPS|MOR\s+ALERT|SUMMARY\s*:|"
+    r"ATCT|TRACON|ARTCC|CERAP|FCT|APCH|CONTROL\s+FACILITY)\b|"
+    r"^[A-Z .'-]+,\s*[A-Z]{2}\s*(?:\([A-Z0-9]{3,4}\))?\s*:",
+    re.IGNORECASE,
+)
+_INLINE_EVASIVE_BEFORE_TARGET_RE = re.compile(
+    r"(?:,\s*)?(?:THE\s+(?:PILOT|PIC|ACFT|AIRCRAFT)\s+|(?:PILOT|PIC|ACFT|AIRCRAFT)\s+)?"
+    r"(?:HAD\s+TO\s+|WAS\s+FORCED\s+TO\s+)?"
+    r"(?:TAKE|TOOK|PERFORM(?:ED)?|INITIAT(?:E|ED)|EXECUT(?:E|ED)|CONDUCT(?:ED)?|"
+    r"MAKE|MADE|CLIMB(?:ED)?|DESCEND(?:ED)?|TURN(?:ED)?|DEVIAT(?:E|ED)|"
+    r"MANEUVER(?:ED)?|BANK(?:ED)?|SWERV(?:ED)?|PULL(?:ED)?\s+UP)"
+    r"(?:\s+(?:ACFT|AIRCRAFT|HELO|LEFT|RIGHT|UP|DOWN))?"
+    r"(?:\s+(?:AN?\s+|ONE\s+)?(?:EVASIVE\s+(?:ACTION[S]?|MANEUVER[S]?)|"
+    r"GO[-\s]+AROUND|TURN|CLIMB|DESCENT|MANEUVER))?"
+    r"\s+TO\s+AVOID\b"
+    r"(?=\s+(?:A\b|AN\b|THE\b|LARGE\b|SMALL\b|BLACK\b|WHITE\b|RED\b|BLUE\b|SILVER\b|"
+    r"QUAD|UAS\b|SUAS\b|DRONE\b|BALLOON\b|OBJECT\b|UNMANNED\b))",
+    re.IGNORECASE,
+)
+_INLINE_NMAC_BEFORE_PREP_RE = re.compile(
+    r"\b(?:A\s+|AN\s+)?NMAC\s+(?=WITH\b|WHEN\b)",
+    re.IGNORECASE,
+)
+_INLINE_OUTCOME_TAIL_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r"\s*\(\s*(?:NO\s+EVASIVE|EVASIVE|(?:PIC|PILOT|ACFT)\s+REPORTED\s+EVASIVE)[^.]*",
+        re.I,
+    ),
+    re.compile(
+        r"[\s,]*(?:THE\s+)?(?:PIC|PILOT|ACFT|AIRCRAFT)?\s*"
+        r"(?:HAD\s+TO\s+|WAS\s+FORCED\s+TO\s+)?"
+        r"(?:TAKE|TOOK|PERFORM(?:ED)?|INITIAT(?:E|ED)|EXECUT(?:E|ED)|CONDUCT(?:ED)?|"
+        r"CLIMB(?:ED)?|DESCEND(?:ED)?|TURN(?:ED)?|DEVIAT(?:E|ED)|MANEUVER(?:ED)?)"
+        r"[^.]*?\b(?:EVASIVE|GO[-\s]+AROUND|TO\s+AVOID)\b[^.]*",
+        re.I,
+    ),
+    re.compile(
+        r"[\s,]*\b(?:NO\s+EVASIVE|EVASIVE\b|ACTION[S]?\b[^.]*?\bTO\s+AVOID|"
+        r"GO[-\s]+AROUND|WENT\s+AROUND|ABORTED\s+(?:APPROACH|LANDING|TAKEOFF)|"
+        r"ELECTED\s+TO\s+CHANGE\s+RUNWAYS|TCAS\s+RA|RESOLUTION\s+ADVISORY)\b[^.]*",
+        re.I,
+    ),
+    re.compile(r"[\s,]*[^,;()]*\b(?:NMAC|TO\s+AVOID)\b[^.]*", re.I),
+    re.compile(
+        r",\s*(?:NO\s+OTHER\s+INFO[^,]*,\s*)?(?:NO\s+INTERRUPTION[^,]*,\s*)?"
+        r"[^,]*\b(?:NOTIFI?ED|NTFY?D|NTFD|NOTIFICATION|INFORMATION|"
+        r"LAW\s+ENFORCEMENT|DEN\s+ADVISED)\b[^.]*",
+        re.I,
+    ),
+    re.compile(
+        r"\s+(?:[A-Z]+\s+){0,4}(?:PD|POLICE|SHERIFF|DPS|SECURITY|PATROL|DISPATCH|"
+        r"LAW\s+ENFORCEMENT|LEO[S]?)\s+(?:WAS\s+|WERE\s+|NOT\s+)?"
+        r"(?:NOTIFI?ED|NTFY?D|NTFD|NOTIFICATION)\b[^.]*",
+        re.I,
+    ),
+    re.compile(
+        r"[\s,]*(?:(?:LEO[S]?|PD|POLICE|SHERIFF)\b[^.]*?\b(?:NOTIFICATION|INFORMATION)|"
+        r"LAW\s+ENFORCEMENT|DEN\s+ADVISED|NOTIFI?ED|NTFY?D|NTFD)\b[^.]*",
+        re.I,
+    ),
+    re.compile(r"[\s,]*\bWOC\s+(?:\d|[A-Z]{2}/[A-Z]{2})\b[^.]*", re.I),
 )
 
 
@@ -651,61 +810,168 @@ def _parse_alt_token_ft(token: str) -> float | None:
 
 def _normalize_for_altitude(text: str) -> str:
     """Normalize comma-separated thousands, apostrophe feet, and strip non-altitude ft tokens."""
-    cleaned = _SPACE_COMMA_DIGITS_RE.sub(r"\1\2", text.upper())
+    cleaned = _UNITLESS_COMMA_ALT_RE.sub(r"\1\2 FEET", text.upper())
+    cleaned = _SPACE_COMMA_DIGITS_RE.sub(r"\1\2", cleaned)
     cleaned = _SPACE_COMMA_DIGITS_RE.sub(r"\1\2", cleaned)
     cleaned = _BOILERPLATE_400_RE.sub(" ", cleaned)
     cleaned = _DIMENSION_FT_RE.sub(" ", cleaned)
     cleaned = _APOSTROPHE_FT_RE.sub(r"\1 FEET", cleaned)
     cleaned = _COMPACT_FT_RE.sub(r"\1 \2", cleaned)
+    cleaned = _NON_ZERO_AGL_RE.sub(r"\1 FEET \2", cleaned)
     return cleaned
+
+
+def _classify_alt_role(norm: str, span_start: int, *, no_acft: bool) -> str:
+    """Classify an altitude span at `span_start` as `'acft'`, `'uas'`, or `'ambig'`."""
+    if no_acft:
+        return "uas"
+    sent_boundary = max(norm.rfind(".", 0, span_start), norm.rfind("\n", 0, span_start))
+    ctx_lo = max(sent_boundary + 1, span_start - 85)
+    left_ctx = norm[ctx_lo:span_start]
+
+    while_matches = list(re.finditer(r"\bWHILE\b", left_ctx))
+    if while_matches:
+        after_while = left_ctx[while_matches[-1].end() :]
+        if _UAS_ENTITY_RE.search(after_while) is None:
+            return "acft"
+
+    if _ACFT_ROLE_CTX_RE.search(left_ctx) is not None:
+        return "acft"
+
+    if _UAS_ENTITY_RE.search(left_ctx) is not None:
+        return "uas"
+
+    return "ambig"
+
+
+def _find_relative_vertical_offset(
+    norm: str,
+    *,
+    no_acft: bool,
+) -> tuple[float, str, tuple[int, int]] | None:
+    """Extract true aircraft-relative vertical offset `(offset_ft, direction, (start, end))`."""
+    if no_acft:
+        return None
+
+    for m in _REL_OFFSET_RE.finditer(norm):
+        left_prefix = norm[max(0, m.start() - 32) : m.start()]
+        if _PROX_PREFIX_END_RE.search(left_prefix) is not None:
+            continue
+
+        offset_ft = float(int(m.group(1)))
+        direction = m.group(2).upper()
+        right_suffix = norm[m.end() : m.end() + 45]
+
+        # `AT <X> FEET OVER/ABOVE <place/ground>` is absolute altitude, never vertical offset;
+        # whereas `AT 1,600 FEET BELOW WHILE ON FINAL AT 2,000 FEET` IS a relative offset!
+        if direction in ("OVER", "ABOVE") and _AT_PREFIX_END_RE.search(left_prefix) is not None:
+            continue
+
+        if direction == "OVER":
+            if _ACFT_OBJECT_AFTER_OVER_RE.search(right_suffix) is None:
+                continue
+        elif direction == "ABOVE":
+            if _GROUND_SURFACE_AFTER_ABOVE_RE.search(right_suffix) is not None:
+                continue
+
+        return offset_ft, direction, (m.start(), m.end())
+
+    by_m = _REL_BY_OFFSET_RE.search(norm)
+    if by_m is not None:
+        direction = by_m.group(1).upper()
+        offset_ft = float(int(by_m.group(2)))
+        return offset_ft, direction, (by_m.start(), by_m.end())
+
+    return None
+
+
+def _spans_overlap(a: tuple[int, int], b: tuple[int, int]) -> bool:
+    return max(a[0], b[0]) < min(a[1], b[1])
 
 
 def _extract_altitudes_from_section(
     section_text: str,
+    *,
+    no_acft: bool = False,
+    fallback_acft_alt: float | None = None,
 ) -> tuple[float | None, float | None, float | None]:
     """Return `(uas_altitude_ft, aircraft_altitude_ft, relative_vertical_offset_ft)`."""
     norm = _normalize_for_altitude(section_text)
+    if not no_acft and _NO_ACFT_RE.search(norm) is not None:
+        no_acft = True
 
-    # 1. Explicit dual altitude clauses (UAS at X while aircraft at Y, or vice versa)
-    dual1 = _DUAL_UAS_FIRST_RE.search(norm)
-    if dual1 is not None:
-        uas_alt = _parse_alt_token_ft(dual1.group(1))
-        acft_alt = _parse_alt_token_ft(dual1.group(2))
-        if uas_alt is not None and acft_alt is not None:
-            return uas_alt, acft_alt, abs(acft_alt - uas_alt)
+    rel_info = _find_relative_vertical_offset(norm, no_acft=no_acft)
+    rel_span = rel_info[2] if rel_info is not None else None
 
-    dual2 = _DUAL_ACFT_FIRST_RE.search(norm)
-    if dual2 is not None:
-        acft_alt = _parse_alt_token_ft(dual2.group(1))
-        uas_alt = _parse_alt_token_ft(dual2.group(2))
-        if uas_alt is not None and acft_alt is not None:
-            return uas_alt, acft_alt, abs(acft_alt - uas_alt)
+    # Collect role-tagged, non-overlapping absolute altitude candidates: (pos, val, role, span)
+    candidates: list[tuple[int, float, str, tuple[int, int]]] = []
 
-    # Collect candidate "AT <ALT>" values and range altitudes
-    at_alts: list[float] = []
+    def _add_candidate(val: float | None, role: str, span: tuple[int, int]) -> None:
+        if val is None or not (0.0 <= val <= 65000.0):
+            return
+        if rel_span is not None and _spans_overlap(span, rel_span):
+            return
+        for _, _, _, existing_span in candidates:
+            if _spans_overlap(span, existing_span):
+                return
+        candidates.append((span[0], val, role, span))
+
+    for m in _UAS_DIRECT_RANGE_RE.finditer(norm):
+        a1, a2 = float(m.group(1)), float(m.group(2))
+        _add_candidate(0.5 * (a1 + a2), "uas", (m.start(1), m.end(2)))
+
+    for m in _RANGE_ALT_RE.finditer(norm):
+        if m.group(1) is not None and m.group(2) is not None:
+            a1, a2 = float(int(m.group(1)) * 100), float(int(m.group(2)) * 100)
+        else:
+            a1, a2 = float(m.group(3)), float(m.group(4))
+        role = _classify_alt_role(norm, m.start(), no_acft=no_acft)
+        _add_candidate(0.5 * (a1 + a2), role, (m.start(), m.end()))
+
+    for m in _SURFACE_TO_ALT_RE.finditer(norm):
+        _add_candidate(float(m.group(1)), "uas", (m.start(), m.end()))
+
     for m in _ANY_AT_ALT_RE.finditer(norm):
-        parsed = _parse_alt_token_ft(m.group(1))
-        if parsed is not None:
-            at_alts.append(parsed)
+        left_prefix = norm[max(0, m.start() - 35) : m.start()]
+        if _PROX_PREFIX_END_RE.search(left_prefix) is not None:
+            continue
+        right_suffix = norm[m.end() : m.end() + 35]
+        if _NON_ALT_SUFFIX_RE.search(right_suffix) is not None:
+            continue
+        if right_suffix.lstrip().upper().startswith("ABOVE"):
+            after_above = re.sub(r"^\s*ABOVE\b", "", right_suffix, flags=re.I)
+            if _GROUND_SURFACE_AFTER_ABOVE_RE.search(after_above) is None:
+                continue
+        val = _parse_alt_token_ft(m.group(1))
+        role = _classify_alt_role(norm, m.start(), no_acft=no_acft)
+        _add_candidate(val, role, (m.start(), m.end()))
 
-    range_match = _RANGE_ALT_RE.search(norm)
-    if range_match is not None and not at_alts:
-        a1, a2 = float(range_match.group(1)), float(range_match.group(2))
-        if 0.0 <= a1 <= 65000.0 and 0.0 <= a2 <= 65000.0:
-            at_alts.append(0.5 * (a1 + a2))
+    for m in _UNPREFIXED_OVER_PLACE_ALT_RE.finditer(norm):
+        left_prefix = norm[max(0, m.start(1) - 25) : m.start(1)]
+        if _PROX_PREFIX_END_RE.search(left_prefix) is not None:
+            continue
+        _add_candidate(float(m.group(1)), "uas", (m.start(1), m.end(1)))
 
-    sfc_match = _SURFACE_TO_ALT_RE.search(norm)
-    if sfc_match is not None and not at_alts:
-        a2 = float(sfc_match.group(1))
-        if 0.0 <= a2 <= 65000.0:
-            at_alts.append(a2)
+    candidates.sort(key=lambda item: item[0])
+    uas_cands = [val for _, val, role, _ in candidates if role == "uas"]
+    acft_cands = [val for _, val, role, _ in candidates if role == "acft"]
+    ambig_cands = [val for _, val, role, _ in candidates if role == "ambig"]
+    all_vals = [val for _, val, _, _ in candidates]
 
-    # 2. Relative offset ("500 FEET BELOW", "200 FEET ABOVE")
-    rel_match = _REL_OFFSET_RE.search(norm)
-    if rel_match is not None:
-        offset_ft = float(int(rel_match.group(1)))
-        direction = rel_match.group(2).upper()
-        acft_alt = at_alts[0] if at_alts else None
+    # 1. Explicit aircraft-relative vertical offset ("500 FEET BELOW", "below him by 200ft")
+    if rel_info is not None:
+        offset_ft, direction, _ = rel_info
+        if uas_cands and acft_cands:
+            return uas_cands[0], acft_cands[0], offset_ft
+        acft_alt = (
+            acft_cands[0]
+            if acft_cands
+            else (
+                ambig_cands[0]
+                if ambig_cands
+                else (all_vals[0] if all_vals else fallback_acft_alt)
+            )
+        )
         if acft_alt is not None:
             if direction.startswith("BELOW") or direction.startswith("UNDER"):
                 uas_alt = max(0.0, acft_alt - offset_ft)
@@ -714,16 +980,30 @@ def _extract_altitudes_from_section(
             return uas_alt, acft_alt, offset_ft
         return None, None, offset_ft
 
-    # 3. SAME ALTITUDE / CO-ALTITUDE
-    if _SAME_ALT_RE.search(norm) is not None and at_alts:
-        return at_alts[0], at_alts[0], 0.0
+    # 2. SAME ALTITUDE / CO-ALTITUDE
+    if not no_acft and _SAME_ALT_RE.search(norm) is not None and all_vals:
+        ref = acft_cands[0] if acft_cands else (uas_cands[0] if uas_cands else all_vals[0])
+        return ref, ref, 0.0
 
-    # 4. Single explicit altitude in clause
-    if at_alts:
-        # Distinguish whether single altitude is specifically WHILE BOUND AT vs direct UAS AT
-        if len(at_alts) >= 2:
-            return at_alts[0], at_alts[-1], None
-        return at_alts[0], at_alts[0], None
+    # 3. No-aircraft ground/security sighting
+    if no_acft:
+        return (all_vals[0], None, None) if all_vals else (None, None, None)
+
+    # 4. Explicit dual UAS + aircraft altitudes (role-resolved across single or multiple sentences)
+    if uas_cands and acft_cands:
+        return uas_cands[0], acft_cands[0], None
+    if uas_cands and ambig_cands:
+        return uas_cands[0], ambig_cands[0], None
+    if acft_cands and ambig_cands:
+        return ambig_cands[0], acft_cands[0], None
+
+    # 5. Single-role or single explicit altitude in clause
+    if uas_cands:
+        return uas_cands[0], uas_cands[-1] if len(uas_cands) > 1 else uas_cands[0], None
+    if acft_cands:
+        return acft_cands[0], acft_cands[0], None
+    if all_vals:
+        return all_vals[0], all_vals[-1], None
 
     return None, None, None
 
@@ -783,18 +1063,44 @@ def _extract_facility_code(summary_upper: str) -> str | None:
     return None
 
 
+def _redact_inline_outcome_from_clause(clause: str) -> str:
+    """Redact inline evasive/NMAC/notification spans while preserving pre-outcome header/context."""
+    cleaned = _INLINE_EVASIVE_BEFORE_TARGET_RE.sub(" OBSERVED", clause)
+    cleaned = _INLINE_NMAC_BEFORE_PREP_RE.sub("UAS SIGHTING ", cleaned)
+    for pat in _INLINE_OUTCOME_TAIL_PATTERNS:
+        cleaned = pat.sub("", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip(" ,;:-(").rstrip(".")
+    return cleaned
+
+
 def build_masked_pre_outcome_text(summary: str) -> str:
-    """Strip `[NO ]EVASIVE ACTION` and law-enforcement notification sentences to prevent leakage."""
-    if not summary:
+    """Strip `[NO ]EVASIVE ACTION`, `GO AROUND`, `TO AVOID`, `NMAC` & LEO notifications cleanly."""
+    raw = str(summary or "").strip()
+    if not raw:
         return ""
+
+    raw_clauses = [
+        c.strip().rstrip(".") for c in _SENTENCE_SPLIT_RE.split(raw) if c.strip().rstrip(".")
+    ]
     kept_clauses: list[str] = []
-    for raw_clause in _SENTENCE_SPLIT_RE.split(summary):
-        clause = raw_clause.strip().rstrip(".")
-        if not clause:
-            continue
+    for clause in raw_clauses:
         if _OUTCOME_SENTENCE_RE.search(clause) is not None:
+            if _PRIMARY_CONTEXT_RE.search(clause) is not None:
+                redacted = _redact_inline_outcome_from_clause(clause)
+                if redacted and _OUTCOME_SENTENCE_RE.search(redacted) is None:
+                    kept_clauses.append(redacted + ".")
             continue
         kept_clauses.append(clause + ".")
+
+    if not kept_clauses and raw_clauses:
+        for clause in raw_clauses:
+            redacted = _redact_inline_outcome_from_clause(clause)
+            if redacted and _OUTCOME_SENTENCE_RE.search(redacted) is None:
+                kept_clauses.append(redacted + ".")
+        if not kept_clauses:
+            header_prefix = raw_clauses[0].split("/")[0].strip().rstrip(".")
+            kept_clauses.append((header_prefix or "UAS SIGHTING REPORT") + ".")
+
     return " ".join(kept_clauses).strip()
 
 
@@ -914,6 +1220,52 @@ def match_incident_to_uasfm_airport(
     return None, "unmatched"
 
 
+def _evaluate_close_or_evasive_outcome(
+    raw_text: str,
+    *,
+    no_acft: bool,
+    rel_offsets_ft: tuple[float | None, ...],
+    include_implicit_mor: bool,
+) -> tuple[bool, bool]:
+    """Evaluate `(is_close_or_evasive, used_implicit_only)` with negated-NMAC & `NO ACFT` guards."""
+    if no_acft:
+        return False, False
+
+    upper_text = raw_text.upper()
+    evasive_stripped = _NEGATED_EVASIVE_RE.sub(" ", upper_text)
+    has_positive_evasive = _POSITIVE_EVASIVE_RE.search(evasive_stripped) is not None
+
+    nmac_stripped = _NEGATED_NMAC_RE.sub(" ", upper_text)
+    has_close_phrase = _CLOSE_PHRASE_RE.search(nmac_stripped) is not None
+    has_close_offset = any(off is not None and off <= 500.0 for off in rel_offsets_ft)
+
+    has_close_prox_ft = False
+    norm_full = _normalize_for_altitude(upper_text)
+    for m in _PROXIMITY_FT_RE.finditer(norm_full):
+        raw_num = m.group(1) or m.group(2)
+        if raw_num is not None and float(int(raw_num)) <= 500.0:
+            has_close_prox_ft = True
+            break
+
+    if not has_close_prox_ft:
+        for cm in _CLOSEST_PROX_FT_RE.finditer(norm_full):
+            if cm.group(1) is not None:
+                has_close_prox_ft = True
+                break
+            if cm.group(2) is not None and float(int(cm.group(2))) <= 500.0:
+                has_close_prox_ft = True
+                break
+
+    explicit_close = bool(
+        has_positive_evasive or has_close_phrase or has_close_offset or has_close_prox_ft
+    )
+    if not include_implicit_mor:
+        return explicit_close, False
+
+    implicit_hit = _IMPLICIT_CLOSE_MOR_RE.search(nmac_stripped) is not None
+    return bool(explicit_close or implicit_hit), bool(implicit_hit and not explicit_close)
+
+
 def parse_faa_narrative(
     summary: str,
     *,
@@ -929,11 +1281,20 @@ def parse_faa_narrative(
     """
     raw_text = str(summary or "").strip()
     upper_text = raw_text.upper()
+    no_acft = _NO_ACFT_RE.search(upper_text) is not None
 
-    # Primary operational brief (before optional secondary MOR Alert attachment)
-    prelim_section = re.split(r"\n\s*(?:UAS\s+)?MOR\s+ALERT\b", raw_text, maxsplit=1, flags=re.I)[0]
+    # Primary operational brief (before optional secondary MOR Alert / Summary attachment)
+    prelim_section = re.split(
+        r"\n+\s*(?:(?:UAS\s+)?MOR\s+ALERT\b|SUMMARY\s*:)",
+        raw_text,
+        maxsplit=1,
+        flags=re.I,
+    )[0]
 
-    uas_alt_ft, acft_alt_ft, rel_offset_ft = _extract_altitudes_from_section(prelim_section)
+    uas_alt_ft, acft_alt_ft, rel_offset_ft = _extract_altitudes_from_section(
+        prelim_section,
+        no_acft=no_acft,
+    )
     altitude_known = uas_alt_ft is not None
     exceeds_400ft = bool(uas_alt_ft is not None and uas_alt_ft > 400.0)
 
@@ -958,21 +1319,11 @@ def parse_faa_narrative(
 
     is_approach_departure = _APPROACH_DEPARTURE_RE.search(prelim_section) is not None
 
-    # Close-proximity or evasive maneuver evaluation on full report outcome
-    evasive_stripped = _NEGATED_EVASIVE_RE.sub(" ", upper_text)
-    has_positive_evasive = _POSITIVE_EVASIVE_RE.search(evasive_stripped) is not None
-    has_close_phrase = _CLOSE_PHRASE_RE.search(upper_text) is not None
-    has_close_offset = rel_offset_ft is not None and rel_offset_ft <= 500.0
-    has_close_prox_ft = False
-    norm_full = _normalize_for_altitude(upper_text)
-    for m in _PROXIMITY_FT_RE.finditer(norm_full):
-        raw_num = m.group(1) or m.group(2)
-        if raw_num is not None and float(int(raw_num)) <= 500.0:
-            has_close_prox_ft = True
-            break
-
-    is_close_or_evasive = bool(
-        has_positive_evasive or has_close_phrase or has_close_offset or has_close_prox_ft
+    is_close_or_evasive, _ = _evaluate_close_or_evasive_outcome(
+        raw_text,
+        no_acft=no_acft,
+        rel_offsets_ft=(rel_offset_ft,),
+        include_implicit_mor=False,
     )
     masked_text = build_masked_pre_outcome_text(raw_text)
 
@@ -993,49 +1344,66 @@ def parse_faa_narrative(
 _IMPLICIT_APPROACH_MOR_RE = re.compile(
     r"\b(?:UPWIND|TURNING\s+BASE|EXTENDED\s+CENTERLINE|GLIDE\s*PATH|ROTAT(?:ING|ION)|"
     r"PATTERN\s+ALTITUDE|TRAFFIC\s+PATTERN|VOR\s+\d{1,2}[LRC]?|VISUAL\s+(?:APCH|RWY)|"
-    r"ILS\s+RWY|SHORT\s+OF\s+THE\s+RUNWAY|THRESHOLD)\b",
+    r"ILS\s+RWY|SHORT\s+OF\s+THE\s+RUNWAY|THRESHOLD|RY\s*\d{1,2}[LRC]?)\b",
     re.IGNORECASE,
 )
 
 _IMPLICIT_CLOSE_MOR_RE = re.compile(
-    r"\b(?:JUST\s+(?:OFF|UNDER|OVER|ABOVE|BELOW)|RIGHT\s+(?:OFF|OVER|UNDER|IN\s+FRONT)|"
+    r"\b(?:(?:JUST|RIGHT)\s+(?:OFF|UNDER|OVER|ABOVE|BELOW|IN\s+FRONT(?:\s+OF)?)\s+"
+    r"(?:THE\s+|HIS\s+|HER\s+|THEIR\s+|OUR\s+)?"
+    r"(?:ACFT|AIRCRAFT|PLANE|JET|HELO|HELICOPTER|COCKPIT|CANOPY|FUSELAGE|NOSE|"
+    r"LEFT\s+WING(?:TIP)?|RIGHT\s+WING(?:TIP)?|WING(?:TIP)?[S]?|WINDSHIELD|HIM|HER|THEM|US)|"
     r"(?:JUST|RIGHT|DIRECTLY|CLOSE)\s+OFF\s+(?:HIS|HER|THEIR|THE)\s+(?:LEFT|RIGHT)\s+WING(?:TIP)?|"
     r"PASS(?:ED|ING)?\s+OFF\s+(?:HIS|HER|THEIR|THE)\s+(?:LEFT|RIGHT)\s+WING(?:TIP)?\s+BY\s+"
     r"(?:[1-9]\d?|1\d\d|2\d\d|3\d\d|4\d\d|500)\s*(?:FEET|FT)|"
     r"UNDER\s+(?:THE\s+)?(?:NOSE|BELLY|FUSELAGE|COCKPIT)|"
     r"VERY\s+CLOSE|EXTREMELY\s+CLOSE|TOO\s+CLOSE|CLOSE\s+ENOUGH|"
     r"(?:ALMOST|NEARLY)\s+(?:HIT|STRUCK|COLLIDED)|"
-    r"(?:UAS|DRONE|OBJECT)\s+STRUCK|STRUCK\s+(?:BY\s+(?:A\s+)?(?:UAS|DRONE)|WINDSHIELD)|"
-    r"UAS\s+STRIKE|PASSED\s+DIRECTLY|EYE\s+LEVEL|WINDSHIELD|WINDSCREEN|TCAS\s+TA)\b",
+    r"(?:UAS|DRONE|OBJECT)\s+STRUCK\s+(?:THE\s+|AN?\s+)?"
+    r"(?:ACFT|AIRCRAFT|PLANE|JET|HELO|HELICOPTER|WINDSHIELD|WINDSCREEN|WING|FUSELAGE|NOSE|TAIL)|"
+    r"STRUCK\s+(?:BY\s+(?:A\s+)?(?:UAS|DRONE)|(?:THE\s+)?WINDSHIELD|(?:THE\s+)?WINDSCREEN)|"
+    r"UAS\s+STRIKE|PASSED\s+DIRECTLY\s+(?:OVER|UNDER|ABOVE|BELOW|IN\s+FRONT)|"
+    r"EYE\s+LEVEL|TCAS\s+TA)\b",
     re.IGNORECASE,
 )
 
 _CODED_HUNDREDS_ALT_RE = re.compile(
-    r"\b(?:FLEW\s+UNDERNEATH|REPORTED\s+.*?)\s+AT\s+0(\d{2})\b",
+    r"\b(?:FLEW\s+UNDERNEATH|(?:DRONE|UAS|SUAS)\b(?![^.\n]{0,35}?\bPROXIMITY\b)[^.\n]{0,35}?)"
+    r"\s+AT\s+0(\d{2})(?:\s*MSL)?\b",
     re.IGNORECASE,
 )
 
 
 def adjudicate_gold_faa_narrative(summary: str) -> dict[str, Any]:
-    """Independent multi-section adjudicator reconciling `PRELIM INFO` + `MOR Alert` clauses.
+    """Standalone multi-section adjudicator reconciling `PRELIM INFO` + `MOR Alert`/`Summary:`.
 
-    Unlike `parse_faa_narrative` (which operates strictly as a fast deterministic single-brief
-    baseline on `PRELIM INFO`), this adjudicator parses and cross-validates secondary `MOR Alert`
-    narrative summaries, implicit cockpit/wingtip/windshield near-collision descriptions,
-    instrument procedure/pattern leg terminology, and ATC coded flight-level shorthand.
+    Never calls `parse_faa_narrative`; parses and cross-validates secondary `MOR Alert` and
+    `Summary:` narrative attachments, implicit aircraft-relative proximity clauses, pattern-leg
+    terminology, and ATC flight-level shorthand.
     """
     raw_text = str(summary or "").strip()
-    parts = re.split(r"\n\s*(?:UAS\s+)?MOR\s+ALERT\b", raw_text, maxsplit=1, flags=re.I)
+    no_acft = _NO_ACFT_RE.search(raw_text) is not None
+    parts = re.split(
+        r"\n+\s*(?:(?:UAS\s+)?MOR\s+ALERT\b|SUMMARY\s*:)",
+        raw_text,
+        maxsplit=1,
+        flags=re.I,
+    )
     prelim_text = parts[0]
     mor_text = parts[1] if len(parts) > 1 else ""
 
-    uas_p, acft_p, off_p = _extract_altitudes_from_section(prelim_text)
-    uas_m, acft_m, off_m = (
-        _extract_altitudes_from_section(mor_text) if mor_text else (None, None, None)
+    uas_p, acft_p, off_p = _extract_altitudes_from_section(prelim_text, no_acft=no_acft)
+    uas_m, _acft_m, off_m = (
+        _extract_altitudes_from_section(
+            mor_text,
+            no_acft=no_acft,
+            fallback_acft_alt=acft_p,
+        )
+        if mor_text
+        else (None, None, None)
     )
 
     notes: list[str] = []
-    # Reconcile UAS altitude across PRELIM and MOR sections
     gold_uas_alt = uas_p
     if gold_uas_alt is None and uas_m is not None:
         gold_uas_alt = uas_m
@@ -1046,8 +1414,9 @@ def adjudicate_gold_faa_narrative(summary: str) -> dict[str, Any]:
         and off_p is None
         and abs(gold_uas_alt - uas_m) >= 100.0
     ):
-        # When MOR summary states an explicit drone altitude distinct from aircraft altitude
-        if acft_p is not None and abs(uas_m - acft_p) <= 1500.0 and uas_m < gold_uas_alt:
+        if off_m is not None or (
+            acft_p is not None and abs(uas_m - acft_p) <= 1500.0 and uas_m < gold_uas_alt
+        ):
             gold_uas_alt = uas_m
             notes.append("mor_refined_drone_vs_acft_altitude")
 
@@ -1059,7 +1428,6 @@ def adjudicate_gold_faa_narrative(summary: str) -> dict[str, Any]:
 
     gold_exceeds_400ft = bool(gold_uas_alt is not None and gold_uas_alt > 400.0)
 
-    # Approach / departure across full multi-section text + implicit pattern/procedure lexicon
     prelim_apch = _APPROACH_DEPARTURE_RE.search(prelim_text) is not None
     full_apch = (
         prelim_apch
@@ -1069,13 +1437,14 @@ def adjudicate_gold_faa_narrative(summary: str) -> dict[str, Any]:
     if full_apch and not prelim_apch:
         notes.append("mor_or_implicit_terminal_phase")
 
-    # Close or evasive across full report + implicit wingtip/nose/windshield proximity clauses
-    base_parsed = parse_faa_narrative(raw_text)
-    implicit_close = _IMPLICIT_CLOSE_MOR_RE.search(raw_text) is not None
-    mor_offset_close = off_m is not None and off_m <= 500.0
-    gold_close = bool(base_parsed["is_close_or_evasive"] or implicit_close or mor_offset_close)
-    if gold_close and not base_parsed["is_close_or_evasive"]:
-        notes.append("implicit_proximity_clause")
+    gold_close, used_implicit = _evaluate_close_or_evasive_outcome(
+        raw_text,
+        no_acft=no_acft,
+        rel_offsets_ft=(off_p, off_m),
+        include_implicit_mor=True,
+    )
+    if used_implicit or (off_m is not None and off_m <= 500.0 and off_p is None):
+        notes.append("implicit_or_mor_proximity_clause")
 
     if not notes:
         notes.append("verified_consensus")
@@ -1124,6 +1493,72 @@ def _classify_gold_stratum(summary: str, parsed: dict[str, Any], gold: dict[str,
     return "routine_sighting_negative"
 
 
+def _summary_sha256(summary: str) -> str:
+    return hashlib.sha256(str(summary or "").encode("utf-8")).hexdigest()
+
+
+def _try_build_from_static_verified_gold_240(
+    incidents_df: pd.DataFrame,
+    *,
+    per_split: int,
+    verified_path: Path = VERIFIED_GOLD_240_PATH,
+) -> pd.DataFrame | None:
+    """Load human-audited static 240-row gold labels when `incidents_df` matches the real corpus."""
+    if per_split != 80 or not verified_path.is_file():
+        return None
+
+    records = json.loads(verified_path.read_text(encoding="utf-8"))
+    if not isinstance(records, list) or len(records) != 240:
+        return None
+
+    by_id = incidents_df.set_index("incident_id", drop=False)
+    req_ids = [str(item["incident_id"]) for item in records]
+    if not set(req_ids).issubset(set(by_id.index)):
+        return None
+
+    matched = by_id.loc[req_ids].copy().reset_index(drop=True)
+    for idx, item in enumerate(records):
+        raw_sum = str(matched.at[idx, "summary"] or "")
+        if _summary_sha256(raw_sum) != item["summary_sha256"]:
+            return None
+        if str(matched.at[idx, "split"]) != item["split"]:
+            return None
+
+    gold_alts = [
+        float(item["gold_uas_altitude_ft"])
+        if item["gold_uas_altitude_ft"] is not None
+        else np.nan
+        for item in records
+    ]
+    out = pd.DataFrame(
+        {
+            "incident_id": matched["incident_id"],
+            "fiscal_quarter": matched["fiscal_quarter"],
+            "split": matched["split"],
+            "event_date": pd.to_datetime(matched["event_date"]).dt.strftime("%Y-%m-%d"),
+            "state": matched["state"],
+            "city": matched["city"],
+            "facility_code": matched["facility_code"],
+            "airport_faaid": matched["airport_faaid"],
+            "summary": matched["summary"],
+            "masked_pre_outcome_text": matched["masked_pre_outcome_text"],
+            "parser_uas_altitude_ft": matched["uas_altitude_ft"],
+            "parser_exceeds_400ft": matched["exceeds_400ft"].astype(int),
+            "parser_is_approach_departure": matched["is_approach_departure"].astype(int),
+            "parser_is_close_or_evasive": matched["is_close_or_evasive"].astype(int),
+            "gold_uas_altitude_ft": pd.Series(gold_alts, dtype="float64"),
+            "gold_exceeds_400ft": [int(item["gold_exceeds_400ft"]) for item in records],
+            "gold_is_approach_departure": [
+                int(item["gold_is_approach_departure"]) for item in records
+            ],
+            "gold_is_close_or_evasive": [int(item["gold_is_close_or_evasive"]) for item in records],
+            "stratum": [str(item["stratum"]) for item in records],
+            "audit_notes": [str(item["audit_notes"]) for item in records],
+        }
+    )
+    return out
+
+
 def build_faa_gold_audit_240(
     incidents_df: pd.DataFrame,
     *,
@@ -1131,6 +1566,10 @@ def build_faa_gold_audit_240(
     seed: int = RANDOM_SEED,
 ) -> pd.DataFrame:
     """Build the 240-row (`80` train / `80` val / `80` test) stratified non-circular gold set."""
+    static_gold = _try_build_from_static_verified_gold_240(incidents_df, per_split=per_split)
+    if static_gold is not None:
+        return static_gold
+
     rng = np.random.default_rng(seed)
     sampled_frames: list[pd.DataFrame] = []
 

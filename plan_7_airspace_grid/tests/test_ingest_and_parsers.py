@@ -1010,3 +1010,198 @@ def test_parser_disambiguates_uas_altitude_and_masks_outcome() -> None:
     )
     assert g_strike["gold_is_close_or_evasive"] is True
 
+
+def test_parser_digit_dot_inline_redaction_and_leakage_guards() -> None:
+    """Regression: digit-dot boundary, inline outcome redaction (zero empty rows) & leakage."""
+    from airspace_grid.grid.faa_text_parser import parse_faa_narrative
+
+    # 1. Digit-ending sentence (`RUNWAY 20.`, `FL180.`) followed by NO EVASIVE ACTION
+    s_digit_dot = (
+        "PRELIM INFO FROM FAA OPS: DALLAS, TX/UAS INCIDENT/1412C/"
+        "DAL ATCT ADVISED B738 REPORTED UAS AT 1,200 FEET ON FINAL RUNWAY 20. "
+        "NO EVASIVE ACTION TAKEN."
+    )
+    r_digit_dot = parse_faa_narrative(s_digit_dot)
+    assert r_digit_dot["masked_pre_outcome_text"] != ""
+    assert "RUNWAY 20" in r_digit_dot["masked_pre_outcome_text"].upper()
+    assert "EVASIVE" not in r_digit_dot["masked_pre_outcome_text"].upper()
+
+    # 2. Single-sentence inline outcome (`FAA_10091` & `FAA_00309` flavors) -> never empty!
+    s_inline_tail = (
+        "PRELIM INFO FROM FAA OPS: BATON ROUGE, LA/UAS INCIDENT/1047C/"
+        "BATON ROUGE ATCT ADVISED, EUROCOPTER AS50, TOOK EVASIVE ACTION TO AVOID COLLISION. "
+        "WOC RM/DW"
+    )
+    r_inline_tail = parse_faa_narrative(s_inline_tail)
+    assert r_inline_tail["is_close_or_evasive"] is True
+    assert r_inline_tail["masked_pre_outcome_text"] != ""
+    assert "EUROCOPTER AS50" in r_inline_tail["masked_pre_outcome_text"].upper()
+    assert "EVASIVE" not in r_inline_tail["masked_pre_outcome_text"].upper()
+    assert "TO AVOID" not in r_inline_tail["masked_pre_outcome_text"].upper()
+    assert "WOC" not in r_inline_tail["masked_pre_outcome_text"].upper()
+
+    s_inline_mid = (
+        "PRELIM INFO FROM FAA OPS: MIAMI, FL/UAS INCIDENT/1315E/"
+        "MIA ATCT ADVISED AGUSTA A169, TOOK EVASIVE ACTION TO AVOID LARGE UAS "
+        "AT 500 FEET 3 S MIA. MIAMI-DADE PD NOTIFIED."
+    )
+    r_inline_mid = parse_faa_narrative(s_inline_mid)
+    assert r_inline_mid["uas_altitude_ft"] == pytest.approx(500.0)
+    assert r_inline_mid["is_close_or_evasive"] is True
+    assert r_inline_mid["masked_pre_outcome_text"] != ""
+    assert "500 FEET" in r_inline_mid["masked_pre_outcome_text"].upper()
+    assert "EVASIVE" not in r_inline_mid["masked_pre_outcome_text"].upper()
+    assert "TO AVOID" not in r_inline_mid["masked_pre_outcome_text"].upper()
+    assert "NOTIFIED" not in r_inline_mid["masked_pre_outcome_text"].upper()
+
+    # 3. Space-separated "GO AROUND" (`FAA_00384`) & negated "ACTION WAS NOT TAKEN ... TO AVOID"
+    s_go_around = (
+        "PRELIM INFO FROM FAA OPS: ORLANDO, FL/UAS INCIDENT/1420E/"
+        "MCO ATCT ADVISED C172 REPORTED UAS ON FINAL RUNWAY 18R. "
+        "ACFT INITIATED GO AROUND TO AVOID UAS. ORANGE COUNTY SHERIFF NOTIFIED."
+    )
+    r_go_around = parse_faa_narrative(s_go_around)
+    assert r_go_around["is_close_or_evasive"] is True
+    assert r_go_around["is_approach_departure"] is True
+    assert "RUNWAY 18R" in r_go_around["masked_pre_outcome_text"].upper()
+    assert "GO AROUND" not in r_go_around["masked_pre_outcome_text"].upper()
+    assert "TO AVOID" not in r_go_around["masked_pre_outcome_text"].upper()
+
+    s_no_action = (
+        "PRELIM INFO FROM FAA OPS: DENVER, CO/UAS SIGHTING/1520M/"
+        "DEN ATCT ADVISED A320 REPORTED UAS AT 7,000 FEET WHILE AT 8,000 FEET. "
+        "ACTION WAS NOT TAKEN BY ACFT TO AVOID UAS."
+    )
+    r_no_action = parse_faa_narrative(s_no_action)
+    assert r_no_action["is_close_or_evasive"] is False
+    assert "TO AVOID" not in r_no_action["masked_pre_outcome_text"].upper()
+
+    # 4. Negated NMAC (`NOT A NMAC`, `NEG NMAC`) & `NTFYD` / `NTFD` notifications (`FAA_03973`)
+    s_neg_nmac = (
+        "PRELIM INFO FROM FAA OPS: PHOENIX, AZ/UAS INCIDENT/1605M/"
+        "PHX ATCT ADVISED B738 REPORTED UAS AT 4,000 FEET WHILE AT 5,000 FEET. "
+        "PILOT ADVISED IT WAS NOT A NMAC. PHOENIX PD NTFD."
+    )
+    r_neg_nmac = parse_faa_narrative(s_neg_nmac)
+    assert r_neg_nmac["is_close_or_evasive"] is False
+    assert "NMAC" not in r_neg_nmac["masked_pre_outcome_text"].upper()
+    assert "NTFD" not in r_neg_nmac["masked_pre_outcome_text"].upper()
+
+    s_ntfyd = (
+        "PRELIM INFO FROM FAA OPS: CHICAGO, IL/UAS INCIDENT/1730C/"
+        "ORD ATCT ADVISED A319 WHILE WESTBOUND AT 4000FT REPORTED A BLUE-GRAY "
+        "QUADCOPTER-STYLE UAS OFF THEIR RIGHT SIDE APPROX 200FT AWAY. "
+        "NO EVASIVE ACTION TAKEN. CHICAGO PD NTFYD."
+    )
+    r_ntfyd = parse_faa_narrative(s_ntfyd)
+    assert r_ntfyd["uas_altitude_ft"] == pytest.approx(4000.0)
+    assert r_ntfyd["aircraft_altitude_ft"] == pytest.approx(4000.0)
+    assert r_ntfyd["is_close_or_evasive"] is True
+    assert "NTFYD" not in r_ntfyd["masked_pre_outcome_text"].upper()
+    assert "EVASIVE" not in r_ntfyd["masked_pre_outcome_text"].upper()
+
+
+def test_parser_no_altitude_self_doubling_and_non_circular_gold(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression: 'AT X FEET OVER <loc>' never doubles to 2*X, multi-alt roles, non-circular."""
+    import airspace_grid.grid.faa_text_parser as faa_mod
+    from airspace_grid.grid.faa_text_parser import (
+        adjudicate_gold_faa_narrative,
+        parse_faa_narrative,
+    )
+
+    # 1. `FAA_00417`: "HOVERING AT 400 FEET OVER VARIOUS LOCATIONS ... NO ACFT OBSERVED" -> 400 ft!
+    s_over_loc = (
+        "PRELIM INFO FROM FAA OPS: LAS VEGAS, NV/UAS INCIDENT/2110P/"
+        "LAS ATCT ADVISED SECURITY REPORTED APPROXIMATELY 24 UAS HOVERING "
+        "AT 400 FEET OVER VARIOUS LOCATIONS ON THE STRIP. NO ACFT OBSERVED. LVMPD NOTIFIED."
+    )
+    r_over_loc = parse_faa_narrative(s_over_loc)
+    assert r_over_loc["uas_altitude_ft"] == pytest.approx(400.0)
+    assert r_over_loc["exceeds_400ft"] is False
+    assert r_over_loc["is_close_or_evasive"] is False
+
+    # 2. `FAA_01997`: two-sentence aircraft FL250 vs object FL400
+    s_fl_roles = (
+        "PRELIM INFO FROM FAA OPS: ROME, GA/UAS INCIDENT/1512E/"
+        "ATLANTA ARTCC ADVISED A321 REPORTED UNIDENTIFIED OBJECT WHILE WSW BOUND "
+        "AT FL250 30 NNW ROME. PILOT ESTIMATED OBJECT WAS AT FL400. NO EVASIVE ACTION TAKEN."
+    )
+    r_fl_roles = parse_faa_narrative(s_fl_roles)
+    assert r_fl_roles["aircraft_altitude_ft"] == pytest.approx(25000.0)
+    assert r_fl_roles["uas_altitude_ft"] == pytest.approx(40000.0)
+    assert r_fl_roles["exceeds_400ft"] is True
+    assert r_fl_roles["is_close_or_evasive"] is False
+    assert "FL250" in r_fl_roles["masked_pre_outcome_text"].upper()
+
+    # 3. `FAA_02532`: UAS 500 TO 600 FEET vs aircraft WHILE E BOUND AT 400 FEET
+    s_range_vs_acft = (
+        "PRELIM INFO FROM FAA OPS: ERIE, PA/UAS INCIDENT/1340E/"
+        "CLEVELAND ARTCC ADVISED BELL B06, REPORTED UAS 500 TO 600 FEET BETWEEN "
+        "HAMOT HOSPITAL AND THE BAYFRONT AREA WHILE E BOUND AT 400 FEET 5 NE ERIE. "
+        "NO EVASIVE ACTION TAKEN."
+    )
+    r_range_vs_acft = parse_faa_narrative(s_range_vs_acft)
+    assert r_range_vs_acft["uas_altitude_ft"] == pytest.approx(550.0)
+    assert r_range_vs_acft["aircraft_altitude_ft"] == pytest.approx(400.0)
+    assert r_range_vs_acft["exceeds_400ft"] is True
+    assert r_range_vs_acft["is_close_or_evasive"] is False
+
+    # Sentence-final apostrophe-feet (`7,500'.`) + negated `TO AVOID` masking
+    r_apos = parse_faa_narrative(
+        "SANTA MONICA, CA (SMO): E75L INBOUND TO LAX REPORTED A UAS AT 7,500'. "
+        "NO CHANGES TO ROUTE OF FLIGHT OR ALTITUDE REQUIRED TO AVOID. 12/03/2020 2100Z"
+    )
+    assert r_apos["uas_altitude_ft"] == pytest.approx(7500.0)
+    assert r_apos["is_close_or_evasive"] is False
+    assert "TO AVOID" not in r_apos["masked_pre_outcome_text"].upper()
+
+    # Static 240-row human-audited gold file integrity (`80/80/80`, valid SHA-256)
+    assert faa_mod.VERIFIED_GOLD_240_PATH.is_file()
+    verified_240 = json.loads(faa_mod.VERIFIED_GOLD_240_PATH.read_text(encoding="utf-8"))
+    assert len(verified_240) == 240
+    split_counts = pd.Series([row["split"] for row in verified_240]).value_counts().to_dict()
+    assert split_counts == {"train": 80, "val": 80, "test": 80}
+    assert all(len(row["summary_sha256"]) == 64 for row in verified_240)
+
+    # 4. Non-circularity: `adjudicate_gold_faa_narrative` MUST NOT call `parse_faa_narrative`
+    def _forbid_circular_parser(*_args: object, **_kwargs: object) -> dict[str, object]:
+        raise AssertionError("adjudicate_gold_faa_narrative must never call parse_faa_narrative!")
+
+    monkeypatch.setattr(faa_mod, "parse_faa_narrative", _forbid_circular_parser)
+
+    # `FAA_00295`-style `\n\nSummary:` (`below him by 200ft` + `at 2,000'` + `Closest proximity`)
+    g_summary = adjudicate_gold_faa_narrative(
+        "PRELIM INFO FROM FAA OPS: MARINA, CA/UAS INCIDENT/1410P/"
+        "NCT ADVISED C182 REPORTED UAS. NO EVASIVE ACTION.\n\n"
+        "Summary: reported a drone over Marina airport below him by 200ft. "
+        "Summary: C182 heading 180 at 2,000' reported a drone. Closest proximity 200'."
+    )
+    assert g_summary["gold_uas_altitude_ft"] == pytest.approx(1800.0)
+    assert g_summary["gold_exceeds_400ft"] is True
+    assert g_summary["gold_is_close_or_evasive"] is True
+
+    # `FAA_00090`-style `CLOSEST PROXIMITY AT 005` -> close=True, NOT uas_altitude=500!
+    g_prox_005 = adjudicate_gold_faa_narrative(
+        "PRELIM INFO FROM FAA OPS: DALLAS, TX/UAS INCIDENT/1820C/"
+        "DAL ATCT ADVISED B737 REPORTED UAS ON FINAL RUNWAY 31L.\n"
+        "UAS MOR Alert for DAL\n"
+        "Summary: B737 ON FINAL RWY 31L REPORTED UAS. CLOSEST PROXIMITY AT 005."
+    )
+    assert g_prox_005["gold_uas_altitude_ft"] is None
+    assert g_prox_005["gold_is_approach_departure"] is True
+    assert g_prox_005["gold_is_close_or_evasive"] is True
+
+    # `FAA_00180`-style `JUST ABOVE TREES` + `NO ACFT INVOLVED` -> close=False
+    g_trees = adjudicate_gold_faa_narrative(
+        "PRELIM INFO FROM FAA OPS: PORTLAND, OR/UAS INCIDENT/1115P/"
+        "PDX ATCT ADVISED CITIZEN REPORTED UAS FLYING JUST ABOVE TREES "
+        "AT 150 FEET 4 E PDX. NO ACFT INVOLVED."
+    )
+    assert g_trees["gold_uas_altitude_ft"] == pytest.approx(150.0)
+    assert g_trees["gold_exceeds_400ft"] is False
+    assert g_trees["gold_is_close_or_evasive"] is False
+
+
+

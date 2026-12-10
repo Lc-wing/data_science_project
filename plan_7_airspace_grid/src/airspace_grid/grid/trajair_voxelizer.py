@@ -280,34 +280,53 @@ def _stream_and_interpolate_day_csv(
     df["y_km"] = y_km
     df["z_agl_m"] = z_agl_m
 
-    # Reported speed (knots -> m/s) with kinematic fallback when Speed is missing
+    # Reported speed (knots -> m/s) with backward/forward kinematic fallback when Speed is missing
     rep_speed_ms = df["Speed_raw"].to_numpy(dtype=np.float64) * KT_TO_MS
-    same_ac = df["aircraft_id"].to_numpy() == np.roll(df["aircraft_id"].to_numpy(), 1)
-    same_ac[0] = False
-    dt_prev = np.where(
-        same_ac, df["epoch_s"].to_numpy() - np.roll(df["epoch_s"].to_numpy(), 1), np.nan
-    )
-    dx_m = np.where(same_ac, (x_km - np.roll(x_km, 1)) * 1000.0, np.nan)
-    dy_m = np.where(same_ac, (y_km - np.roll(y_km, 1)) * 1000.0, np.nan)
-    kin_speed_ms = np.where(
-        (dt_prev > 0.0) & (dt_prev <= max_gap_s), np.hypot(dx_m, dy_m) / dt_prev, np.nan
-    )
+    ac_arr = df["aircraft_id"].to_numpy()
+    ep_arr = df["epoch_s"].to_numpy()
+
+    same_ac_prev = ac_arr == np.roll(ac_arr, 1)
+    same_ac_prev[0] = False
+    dt_prev = np.where(same_ac_prev, ep_arr - np.roll(ep_arr, 1), np.nan)
+    dx_prev_m = np.where(same_ac_prev, (x_km - np.roll(x_km, 1)) * 1000.0, np.nan)
+    dy_prev_m = np.where(same_ac_prev, (y_km - np.roll(y_km, 1)) * 1000.0, np.nan)
+    valid_prev = (dt_prev > 0.0) & (dt_prev <= max_gap_s)
+
+    same_ac_next = ac_arr == np.roll(ac_arr, -1)
+    same_ac_next[-1] = False
+    dt_next = np.where(same_ac_next, np.roll(ep_arr, -1) - ep_arr, np.nan)
+    dx_next_m = np.where(same_ac_next, (np.roll(x_km, -1) - x_km) * 1000.0, np.nan)
+    dy_next_m = np.where(same_ac_next, (np.roll(y_km, -1) - y_km) * 1000.0, np.nan)
+    valid_next = (dt_next > 0.0) & (dt_next <= max_gap_s)
+
+    dx_m = np.where(valid_prev, dx_prev_m, np.where(valid_next, dx_next_m, np.nan))
+    dy_m = np.where(valid_prev, dy_prev_m, np.where(valid_next, dy_next_m, np.nan))
+    dt_eff = np.where(valid_prev, dt_prev, np.where(valid_next, dt_next, np.nan))
+
+    kin_speed_ms = np.where(np.isfinite(dt_eff), np.hypot(dx_m, dy_m) / dt_eff, np.nan)
     speed_ms = np.where(np.isfinite(rep_speed_ms), rep_speed_ms, kin_speed_ms)
     df["speed_ms"] = speed_ms
 
-    # Heading unit vector (with kinematic bearing fallback)
+    # Heading unit vector clockwise from True North (matching ADS-B Heading):
+    #   true_north_azimuth_rad = radians(runway_heading_deg) - atan2(dy_m, dx_m)
     hdg_deg = df["Heading_raw"].to_numpy(dtype=np.float64)
     hdg_rad = np.radians(hdg_deg)
-    kin_hdg_rad = np.arctan2(dx_m, dy_m)  # clockwise from +Y/+X fallback
+    disp_m = np.hypot(dx_m, dy_m)
+    rwy_rad = math.radians(runway_heading_deg)
+    kin_hdg_rad = np.where(
+        np.isfinite(disp_m) & (disp_m > 0.1),
+        rwy_rad - np.arctan2(dy_m, dx_m),
+        np.nan,
+    )
     cos_hdg = np.where(
         np.isfinite(hdg_rad),
         np.cos(hdg_rad),
-        np.where(np.isfinite(kin_hdg_rad), np.cos(kin_hdg_rad), 1.0),
+        np.where(np.isfinite(kin_hdg_rad), np.cos(kin_hdg_rad), math.cos(rwy_rad)),
     )
     sin_hdg = np.where(
         np.isfinite(hdg_rad),
         np.sin(hdg_rad),
-        np.where(np.isfinite(kin_hdg_rad), np.sin(kin_hdg_rad), 0.0),
+        np.where(np.isfinite(kin_hdg_rad), np.sin(kin_hdg_rad), math.sin(rwy_rad)),
     )
     df["cos_hdg"] = cos_hdg
     df["sin_hdg"] = sin_hdg
