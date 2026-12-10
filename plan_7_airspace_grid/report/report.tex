@@ -1,0 +1,400 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[a4paper,top=1.70cm,bottom=1.70cm,left=1.90cm,right=1.90cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{setspace}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\usepackage{placeins}
+\usepackage{adjustbox}
+\usepackage{draftwatermark}
+\SetWatermarkText{CPU PREVIEW -- GPU results pending}
+\SetWatermarkScale{0.32}
+\SetWatermarkLightness{0.88}
+
+\onehalfspacing
+\setlength{\parskip}{0.14em}
+\setlength{\textfloatsep}{5pt plus 2pt minus 2pt}
+\setlength{\intextsep}{5pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{2pt}
+\setlength{\belowcaptionskip}{2pt}
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\bottomfraction}{0.88}
+\renewcommand{\textfraction}{0.06}
+\renewcommand{\floatpagefraction}{0.82}
+
+\newcommand{\llmid}{Qwen/Qwen4-35B-A3B}
+\newcommand{\llmshort}{Qwen4-35B-A3B}
+\newcommand{\rtx}{RTX PRO 6000}
+% Main-text end marker: records page and vertical position for the page-budget audit (gate 1).
+\newwrite\mainposfile
+\immediate\openout\mainposfile=\jobname.mainpos
+\newcommand{\markmainend}{\par\FloatBarrier\pdfsavepos\write\mainposfile{mainend
+\the\count0 \space\the\pdflastypos\space\the\paperheight\space\the\textheight\space
+\the\dimexpr1in+\voffset+\topmargin+\headheight+\headsep\relax}}
+
+\begin{document}
+
+% =========================================================================
+% COVER PAGE (excluded from the CS482 3--5 page main-text limit)
+% =========================================================================
+\pagenumbering{roman}
+\begin{titlepage}
+\centering
+\vspace*{1.2cm}
+{\large CS482 Data Science --- Group Project Final Report\par}
+\vspace{0.6cm}
+{\large Group [X]\par}
+\vspace{0.7cm}
+{\LARGE\bfseries Predicting and Managing Low-Altitude Airspace Route Grids:\\
+FAA LAANC Ceiling Cliffs, TrajAir 3D Traffic, and Insights for the
+Hengqin--Macao Cross-Border Low-Altitude Economy\par}
+\vspace{0.5cm}
+{\large Spatial Econometrics, Calibrated LightGBM, 3D Graph Attention Forecasting and
+LLM Conflict Diagnosis with Counterfactual Corridor Management\par}
+\vspace{1.1cm}
+{\small
+\begin{tabular}{ll}
+\toprule
+\textbf{Group member} & \textbf{Role} \\
+\midrule
+Member 1 (ID: XXXXXXX) & Data engineering, grids and freeze \\
+Member 2 (ID: XXXXXXX) & Spatial and panel econometrics \\
+Member 3 (ID: XXXXXXX) & Machine learning, calibration and explainability \\
+Member 4 (ID: XXXXXXX) & Deep learning, LLM fine-tuning and management simulation \\
+\bottomrule
+\end{tabular}
+}
+\vspace{1.0cm}
+
+\begin{minipage}{0.86\textwidth}
+\small\raggedright
+\textbf{Scope notice.} All results are associational or counterfactual-simulation estimates on
+public data; no causal effect is claimed. Wind covariates are Open-Meteo synoptic reanalysis.
+\textbf{CPU preview:} GPU-dependent results are pending remote RTX PRO 6000 run.
+\end{minipage}
+
+\vfill
+{\small Course: CS482 Data Science \quad Submission: December 2026\par}
+\end{titlepage}
+
+% =========================================================================
+% MAIN TEXT (Arabic page 1 onwards; counted toward the page limit)
+% =========================================================================
+\clearpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+%% BEGIN-MAIN
+\section{Research Question}
+Low-altitude airspace is being opened to dense drone and urban air mobility traffic, and the
+Hengqin--Macao cooperation zone plans cross-border corridors next to Macau International Airport
+(VMMC). Regulators currently manage this airspace with static, cell-based ceilings such as the FAA
+UAS Facility Maps used by LAANC \citep{faa_uasfm,faa_laanc}. Such maps fix where and how high
+drones may fly, but they are blind to time: they do not change with traffic peaks, gusts or
+evolving conflict patterns, and their abrupt ceiling steps between neighbouring cells may funnel
+operators into narrow volumes. We ask: \emph{can a
+three-dimensional route-grid representation of low-altitude airspace (i) reveal where
+static ceiling structure and weather are associated with conflicts, (ii) forecast next-window
+traffic and proximity conflicts out of sample, and (iii) support predictive corridor management
+that reduces simulated conflicts at an acceptable detour and delay cost, with transferable
+lessons for Hengqin--Macao?} We test four pre-specified hypotheses. \textbf{H1a}: abrupt ceiling
+changes between adjacent LAANC cells (``ceiling cliffs'') are spatially clustered and associated
+with more severe UAS sighting reports. \textbf{H1b}: in a real terminal-area 3D grid, synoptic
+crosswind and gust excess are associated with lower route-grid flow and fewer co-occupancy
+conflicts. \textbf{H2}: machine-learning, graph and language models beat persistence and panel
+GLM baselines on chronologically held-out days. \textbf{H3}: forecast-triggered dynamic grid
+management (P2) outperforms an unmanaged replay (P0) and a static template (P1). All estimates are
+associations or counterfactual simulations; we make no causal claims.
+
+\section{Data Collection and Preparation}
+\textbf{Static airspace.} We downloaded all FAA UAS Facility Map cells (925 airports,
+380,999 cells) and kept 3,781 cells of six LAANC hub airports, including
+872 KPIT and 317 KAGC cells around Pittsburgh. For each cell we
+computed the largest ceiling drop to a neighbour (cliff) and, per airport, a ceiling-cliff index
+and zero-ceiling share. \textbf{Incident narratives.} The FAA UAS Sightings reports
+\citep{faa_sightings} for FY20--FY26 comprise 22 quarterly spreadsheets and
+10,405 reports; 6 unreleased quarters were recorded, not imputed.
+9,334 reports were matched to 584 airports, giving 3,582
+airport-quarters. Outcome fields (UAS above 400\,ft, approach/departure phase, close or
+evasive encounter) were extracted from narratives whose outcome sentences were masked, so models
+see only pre-outcome text. A deterministic parser was benchmarked on a manual
+240-row gold audit (macro-F1 0.908, Test
+0.938, 0 masked-text leaks;
+Table~\ref{tab:one}). As a deep-learning extraction step we fine-tune DeBERTa-v3
+\citep{he2023debertav3} and adapt \llmid{} \citep{qwen_modelcard} with QLoRA
+\citep{hu2022lora,dettmers2023qlora} on the train/validation gold rows. The DeBERTa-v3 and \llmshort{} extractors are evaluated on the same gold rows; their scores are \emph{pending remote RTX PRO 6000 run}.
+\textbf{3D traffic.} TrajAir \citep{patrikar2022trajair} provides 111 days of ADS-B
+tracks at the non-towered KBTP airport. We voxelized airborne tracks into 351
+runway-aligned candidate voxels in three altitude bands (344 ever active), aggregated to
+15-minute windows (56 per day), and defined flow (aircraft entering a voxel) and a
+conflict hazard (two or more aircraft co-occupying a voxel). Hourly weather from Open-Meteo
+(68,386 rows) was rotated into runway crosswind and gust excess; Open-Meteo winds are
+coarse synoptic-scale reanalysis \citep{zippenfenig2023openmeteo}, not local anemometer data. Days
+were split chronologically into 77 Train, 17 Val and
+17 Test days (2,100,120 valid panel rows). The Test block contains
+16 active \mbox{flight-days} out of 17 Test calendar days (one day had no
+flights), so all active-corridor metrics and day-block bootstraps use 16 days.
+\textbf{Hengqin--Macao.} We built an H3 \citep{uber_h3} resolution-eight grid of 224
+hexagons times three altitude bands (672 3D cells) with VMMC runway and heliport
+protection surfaces, 13,397 building footprints (maximum 339\,m) and
+17,544 hourly VMMC weather records. All frozen tables are sealed in a SHA-256 manifest
+(12 artifacts) that every analysis script verifies before running.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{../outputs/figures/figure1_airspace_diagnostics.pdf}
+\caption{Empirical airspace diagnostics. (a) KPIT/KAGC LAANC ceiling-cliff map and FY20--FY26
+sighting severity shares by airport ceiling-cliff quartile (Wilson 95\% CIs). (b) TrajAir L1
+co-occupancy hotspots and conflict share by synoptic crosswind quartile and altitude band. (c)
+Counterfactual Pareto frontier of conflict reduction versus detour (colour: mean slot delay) for
+the Val and Test threshold grids, with P0, P1 and P2 Test outcomes.}
+\label{fig:one}
+\end{figure}
+
+\section{Data Analysis}
+\textbf{H1a (static structure).} Spatial clustering of cell cliffs was tested with global Moran's
+$I$ \citep{moran1950} (999 permutations). Airport-quarter counts of close/evasive and
+severe reports were modelled with negative-binomial GLMs using total sightings as exposure,
+standardized ceiling-cliff index and zero-ceiling share, airspace class and fiscal-year controls,
+and airport-clustered standard errors; incident-level logits served as robustness checks. All
+8 confirmatory tests form one Holm family \citep{holm1979}.
+\textbf{H1b (weather and 3D flow).} Cell fixed-effects Poisson QMLE models related next-window
+flow and conflict to $|$crosswind$|$, gust excess, along-runway wind, visibility, neighbour inflow
+and lagged flow, with Driscoll--Kraay standard errors \citep{driscoll1998} (Bartlett bandwidth
+9, 6,105 time periods) and a Holm family of 9 tests.
+\textbf{H2 (forecasting).} Baselines are persistence and the cell-FE panel GLM. Global LightGBM
+\citep{ke2017lightgbm} models (27 leakage-safe features; 346 flow and
+73 hazard trees) were trained on Train days only, and hazard probabilities were
+Platt-calibrated on 4-block chronological out-of-fold Val predictions. TreeSHAP
+\citep{lundberg2017shap,lundberg2020treeshap} used a 512-row Train background to explain
+1,024 Test rows. The deep-learning arms treat active voxels as graph nodes with
+six-connected spatial edges: a 3D spatio-temporal GATv2 \citep{brody2022gatv2} (1M and 10M
+parameters, five seeds, q10/q90 quantile heads) and zero-shot Chronos-2
+\citep{ansari2024chronos}. \llmid{} scores text summaries of each cell-window (traffic,
+neighbours, wind) for conflict risk, zero-shot and after QLoRA, and its scores are combined with
+LightGBM; a meta-learner fitted on Val OOF predictions fuses all arms. Models are compared on Test
+with day-block bootstrap CIs and HLN-corrected Diebold--Mariano tests \citep{harvey1997} with Holm
+adjustment.
+\textbf{H3 (management).} We replayed 1,610 Test flights through the 3D grid. P1 applies
+a static, LAANC-style template of capped cells; P2 reroutes (A$^*$ over six-connected voxels) or
+holds a flight at entry when the forecast conflict probability of the next window exceeds $\tau$,
+using only forecasts issued one window earlier. $\tau$=0.0005 was the most protective
+threshold on Val within budgets of 15\% mean detour and 60\,s
+mean delay. Conflicts are 60-second slots with two or more aircraft in one voxel. For
+Hengqin--Macao, KBTP gust and crosswind sensitivities (wind-to-airspeed scaling
+2.33) were transferred to a two-tier grid: Tier-1 static caps inside VMMC and heliport
+protection, Tier-2 flexible split corridors elsewhere, stress-tested at seasonal p50/p90/p99
+winds.
+
+\begin{table}[t]
+\centering\small
+\caption{FAA narrative extraction benchmark (panel A, manually audited gold rows) and H1a/H1b
+association estimates (panel B; H1a cluster-robust by airport, H1b Driscoll--Kraay;
+$p_{\mathrm{Holm}}$ within each pre-registered confirmatory family; standardized FAA regressors).}
+\label{tab:one}
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{llcccc}
+\toprule
+\multicolumn{6}{l}{\textit{A. FAA narrative extraction (F1 per field; masked pre-outcome text)}}\\
+Extractor & Split & $>$400\,ft & Appr./dep. & Close/evasive & Macro-F1 \\
+\midrule
+Regex parser (CPU) & all gold & 1.000 & 0.750 & 0.974 & 0.908 \\
+Regex parser (CPU) & Test & 1.000 & 0.857 & 0.957 & 0.938 \\
+DeBERTa-v3-base fine-tuned & Test & \multicolumn{4}{c}{\textit{pending remote RTX PRO 6000 run}} \\
+\llmshort{} zero-shot & Test & \multicolumn{4}{c}{\textit{pending remote RTX PRO 6000 run}} \\
+\llmshort{} QLoRA & Test & \multicolumn{4}{c}{\textit{pending remote RTX PRO 6000 run}} \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+
+\vspace{3pt}
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{lcccc}
+\toprule
+\multicolumn{5}{l}{\textit{B. Association estimates (non-causal)}}\\
+Model: outcome $\sim$ regressor & Estimate & 95\% CI & $p$ & $p_{\mathrm{Holm}}$ \\
+\midrule
+H1a NB: close/evasive $\sim$ ceiling-cliff index (IRR) & 1.014 & [0.964, 1.067] & 0.595 & 1.000 \\
+H1a NB: severe/$>$400\,ft $\sim$ ceiling-cliff index (IRR) & 1.004 & [0.992, 1.015] & 0.517 & 1.000 \\
+H1a NB: close/evasive $\sim$ zero-ceiling share (IRR) & 0.889 & [0.844, 0.937] & \mbox{\textless{}0.001} & \mbox{\textless{}0.001} \\
+H1a logit: close/evasive $\sim$ zero-ceiling share (OR) & 0.871 & [0.818, 0.928] & \mbox{\textless{}0.001} & \mbox{\textless{}0.001} \\
+H1b FE-Poisson: flow $\sim$ $|$crosswind$|$ (IRR) & 0.978 & [0.938, 1.019] & 0.292 & 0.584 \\
+H1b FE-Poisson: flow $\sim$ gust excess (IRR) & 0.822 & [0.752, 0.900] & \mbox{\textless{}0.001} & \mbox{\textless{}0.001} \\
+H1b FE-Poisson: conflict $\sim$ $|$crosswind$|$ (IRR) & 0.989 & [0.889, 1.099] & 0.832 & 0.832 \\
+H1b FE-Poisson: conflict $\sim$ gust excess (IRR) & 0.804 & [0.658, 0.983] & 0.034 & 0.101 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+
+\section{Method Evaluation}
+\textbf{Forecast accuracy.} On the full Test grid (321,640 cell-windows,
+540 conflict events), LightGBM attained a Poisson deviance of
+0.2074 versus 0.2139 for the panel GLM and 1.2854 for
+persistence; both differences were significant after Holm adjustment ($p_{\mathrm{Holm}}$
+\mbox{\textless{}0.001} and \mbox{\textless{}0.001}; 8 tests). For the conflict hazard,
+however, calibrated LightGBM did not beat the GLM: PR-AUC was 0.133
+[0.079, 0.180] against 0.139 and
+0.097 for persistence, and the Brier-score DM test against the GLM gave
+$p_{\mathrm{Holm}}$=1.000. In the active corridor (49,127 cell-windows,
+511 events) the deviance gain over the GLM was not significant
+($p_{\mathrm{Holm}}$=0.099). \textbf{Calibration.} Val OOF Platt scaling lowered Test
+ECE from 0.00062 to 0.00040 (Figure~\ref{fig:two}a).
+\textbf{Explainability.} TreeSHAP attributes 29.2\% of flow importance to the
+Train-period cell mean flow and 52.9\% of hazard importance to the cell's Train
+conflict rate, so the forecasts mostly encode where traffic recurs rather than weather.
+\textbf{GPU arms.} The GPU arms (3D ST-GATv2 1M/10M, Chronos-2, DeBERTa-v3 and \llmshort{} zero-shot/QLoRA, plus the Val OOF meta-fusion) are implemented and unit-tested, but their Test metrics are \emph{pending remote RTX PRO 6000 run}; Tables~\ref{tab:one} and~\ref{tab:two} therefore list them as pending and no GPU number is shown, imputed or simulated in this preview.
+\textbf{Validity checks.} Splits are chronological with zero day overlap, scalers and cell priors
+use Train only, management forecasts use only information available one window earlier, and the
+freeze manifest is re-verified by every script; the FAA extraction masks outcome sentences and was
+audited row by row.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{../outputs/figures/figure2_models_hengqin.pdf}
+\caption{Models and transfer. (a) LightGBM TreeSHAP importance (Train background) and Test
+reliability of raw versus Val-OOF Platt-calibrated hazard probabilities. (b) Test PR-AUC with
+day-block 95\% CIs (GPU arms appear once the remote run is synchronized) and peak-burst flow
+tracking in the busiest Test voxel, where the ST-GATv2 nominal 80\% interval is overlaid when
+available. (c) Hengqin--Macao two-tier H3 grid governance zones and summer-monsoon p90 conflict
+stress in the 60--120\,m band (orange outline: cross-border corridor).}
+\label{fig:two}
+\end{figure}
+
+\begin{table}[t]
+\centering\small
+\caption{Unified KBTP Test comparison (panel A; next-window flow and conflict hazard; day-block
+bootstrap 95\% CIs) and counterfactual management outcomes (panel B; Test replay with $\tau$ tuned
+on Val). Dev.\ = mean Poisson deviance; Cov.\ = empirical coverage of the nominal 80\% interval.}
+\label{tab:two}
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{lcccccc}
+\toprule
+\multicolumn{7}{l}{\textit{A. H2 forecasting (full grid vs.\ active corridor)}}\\
+Model & Dev.\ full & Dev.\ active & PR-AUC full [95\% CI] & PR-AUC active & ECE & Cov. \\
+\midrule
+Persistence & 1.2854 & 4.3091 & 0.097 [0.046, 0.161] & 0.103 & 0.00066 & -- \\
+Panel GLM (cell FE) & 0.2139 & 0.6400 & 0.139 [0.068, 0.215] & 0.146 & 0.00044 & -- \\
+Calibrated LightGBM & 0.2074 & 0.6278 & 0.133 [0.079, 0.180] & 0.140 & 0.00040 & -- \\
+3D ST-GATv2 (1M, five seeds) & \multicolumn{6}{c}{\textit{pending remote RTX PRO 6000 run}} \\
+3D ST-GATv2 (10M, five seeds) & \multicolumn{6}{c}{\textit{pending remote RTX PRO 6000 run}} \\
+Chronos-2 (zero-shot) & \multicolumn{6}{c}{\textit{pending remote RTX PRO 6000 run}} \\
+LightGBM + \llmshort{} zero-shot & \multicolumn{6}{c}{\textit{pending remote RTX PRO 6000 run}} \\
+LightGBM + \llmshort{} QLoRA & \multicolumn{6}{c}{\textit{pending remote RTX PRO 6000 run}} \\
+Val OOF Meta-Fusion & \multicolumn{6}{c}{\textit{pending remote RTX PRO 6000 run}} \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+
+\vspace{3pt}
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{lcccccc}
+\toprule
+\multicolumn{7}{l}{\textit{B. H3 counterfactual management (Test flights)}}\\
+Policy & Conflict slots & Reduction \% [95\% CI] & Detour \% & Delay (s) & Held \% & Rerouted \% \\
+\midrule
+P0 observed (unmanaged) & 670 & -- & -- & -- & -- & -- \\
+P1 static LAANC-style template & 521 & 22.2 [10.4, 31.7] & 9.2 & 0.0 & 0.0 & 76.0 \\
+P2 predictive dynamic grid (LightGBM) & 80 & 88.1 [82.5, 95.0] & 10.2 & 14.0 & 14.3 & 87.9 \\
+P2 predictive dynamic grid (meta-fused) & \multicolumn{6}{c}{\textit{pending remote RTX PRO 6000 run}} \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+
+\section{Results and Discussion}
+\textbf{H1a is only partly supported.} Ceiling cliffs are strongly clustered: Moran's $I$ was
+0.734 at KPIT, 0.514 at KAGC and 0.624 for the pooled region
+($z$=41.7, $p$=0.001), although no local cluster survived FDR correction
+(0 cells). Yet the ceiling-cliff index showed no association with
+close/evasive reports (IRR 1.014, $p_{\mathrm{Holm}}$=1.000)
+or severe reports (IRR 1.004). A higher zero-ceiling share was associated with
+\emph{fewer} close/evasive reports (IRR 0.889, $p_{\mathrm{Holm}}$
+\mbox{\textless{}0.001}), plausibly because drones are excluded where ceilings are zero; this
+remains an association that may reflect reporting and exposure differences.
+\textbf{H1b is partly supported.} Synoptic crosswind was not associated with flow (IRR
+0.978, $p_{\mathrm{Holm}}$=0.584) or conflicts. Each m/s of
+gust excess was associated with lower flow (IRR 0.822, 95\% CI
+[0.752, 0.900], $p_{\mathrm{Holm}}$ \mbox{\textless{}0.001}); the
+conflict estimate pointed the same way but did not survive Holm adjustment
+($p_{\mathrm{Holm}}$=0.101). Conflicts concentrate in the lowest band: bands from
+350\,m upward had a conflict IRR of 0.043 relative to the lowest band.
+\textbf{H2 is supported for flow but not for conflict ranking}: LightGBM improves flow deviance,
+while the GLM matches it on conflict PR-AUC. Conflicts are rare and recur in the same few
+low-altitude voxels, so a cell fixed effect already captures most of the ranking signal; the
+SHAP profile tells the same story, and the gain from non-linear models lies mainly in calibrated
+probabilities and flow volumes rather than in discovering new hotspots. We therefore report this
+null result as it stands instead of searching for a feature set that would reverse it.
+\textbf{H3 is supported in simulation.} P2 removed
+88.1\% of conflict slots (95\% CI
+[82.5, 95.0] over 16 active days) versus
+22.2\% [10.4, 31.7] for P1, at a similar mean
+detour (10.2\% vs.\ 9.2\%) plus a
+mean entry delay of 14.0\,s with 14.3\% of flights
+held (Table~\ref{tab:two}, Figure~\ref{fig:one}c).
+\textbf{Insights for Hengqin--Macao.} Of 477 authorizable 3D cells, the cross-border
+corridor (15 hexagons) benefits most from splitting traffic into two vertical
+layers: in the winter-monsoon p90 scenario, simulated capacity rose by 126.6\% and
+conflict stress fell by 73.0\%, but at summer-typhoon p99 gusts
+100\% of corridor hexagons would have to be curtailed. A practical design is
+therefore two-tier: static caps in the 61 VMMC-controlled hexagons, and
+forecast-triggered layered corridors elsewhere that are suspended under extreme gusts.
+\textbf{Implications for regulators.} Taken together, the results suggest that static ceiling
+maps are a reasonable baseline for where drones may fly, but they say little about when
+conflicts arise; that information sits in short-horizon traffic recurrence, which even simple
+calibrated forecasts can exploit. A route-grid authority could therefore keep LAANC-style static
+caps as the safety floor and add a forecast layer that holds or reroutes only the flights entering
+cells with elevated predicted risk, publishing the threshold and its detour and delay budgets so
+that operators can audit the trade-off.
+\textbf{Limitations.} Evidence comes from one general-aviation airport and 16 active
+Test days; Open-Meteo winds are coarse synoptic reanalysis, FAA sightings are voluntary reports,
+and the Hengqin--Macao analysis is a parametric stress test rather than validation on local flight
+logs. Future work should use local anemometers and drone-operator logs and test P2 in shadow mode.
+\markmainend
+%% END-MAIN
+
+% =========================================================================
+% BACK MATTER (excluded from the page count)
+% =========================================================================
+\clearpage
+{\small
+\setstretch{1.08}
+\bibliographystyle{plainnat}
+\bibliography{references}
+}
+
+\section*{Contribution Statement}
+\begin{itemize}\setlength{\itemsep}{2pt}
+\item \textbf{Member 1 (ID: XXXXXXX):} data acquisition (FAA UASFM, UAS Sightings, TrajAir,
+Open-Meteo, Hengqin--Macao layers), 3D voxelization, H3 grid construction, SHA-256 freeze and
+Figure~\ref{fig:one}.
+\item \textbf{Member 2 (ID: XXXXXXX):} Moran's $I$, negative-binomial and logit GLMs, cell-FE
+Poisson with Driscoll--Kraay errors, Holm families and Table~\ref{tab:one}.
+\item \textbf{Member 3 (ID: XXXXXXX):} LightGBM forecasting, Val OOF calibration, TreeSHAP,
+HLN-DM evaluation and Figure~\ref{fig:two}.
+\item \textbf{Member 4 (ID: XXXXXXX):} ST-GATv2, Chronos-2, DeBERTa-v3 and \llmid{} QLoRA
+pipelines on the remote \rtx{} GPU, counterfactual P0/P1/P2 management, Hengqin--Macao stress
+test, Table~\ref{tab:two} and the automated report audit.
+\end{itemize}
+Placeholder names, IDs and responsibilities must be replaced by the group before submission.
+
+\section*{AI Usage Declaration}
+\textbf{Tools and purposes.} The Antigravity coding agent (Google Gemini) was used for code
+drafting, debugging, test writing, LaTeX formatting and language editing. \llmid{}, DeBERTa-v3
+and Chronos-2 are \emph{analysis models} studied in this report, not authoring tools.
+\textbf{Verification.} All AI-assisted code is covered by an offline unit-test suite; frozen inputs
+are sealed by a SHA-256 manifest re-verified by every script; FAA field extraction was checked
+against a manual 240-row gold audit; and every number in the main text and tables is filled from
+pipeline outputs and traced programmatically to its source file in \texttt{report\_audit.md}.
+\textbf{GPU provenance.} The remote \rtx{} run has not yet been synchronized; all GPU entries are marked as pending and no GPU value is reported.
+\textbf{Responsibility.} The group reviewed all generated code and text and takes full
+responsibility for the analysis, its conclusions and its academic integrity.
+
+\end{document}
