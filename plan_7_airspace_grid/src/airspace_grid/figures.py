@@ -4,7 +4,7 @@
   (a) FAA LAANC ceiling-cliff hotspot map for KPIT/KAGC and the FY20-FY26 UAS sighting
       severity rate by airport ceiling-cliff quartile;
   (b) TrajAir KBTP 3D route-grid co-occupancy (L1 band) and the hazard-rate shift across
-      synoptic crosswind quartiles by altitude band;
+      KBTP ASOS crosswind quartiles by altitude band;
   (c) counterfactual P0/P1/P2 conflict-reduction vs detour/delay Pareto frontier.
 * Figure 2 — models and Hengqin-Macao transfer:
   (a) LightGBM Train-background TreeSHAP importance and Test reliability curve;
@@ -243,7 +243,7 @@ def _panel_trajair_crosswind(ax: plt.Axes, tj: pd.DataFrame) -> None:
         ax.fill_between(xpos, lo * 100, hi * 100, color=colours[iz], alpha=0.15, lw=0)
     ax.set_xticks([1, 2, 3, 4])
     ax.set_xticklabels(["Q1 calm", "Q2", "Q3", "Q4 strong"])
-    ax.set_xlabel("synoptic |crosswind| quartile (Open-Meteo)")
+    ax.set_xlabel("KBTP ASOS |crosswind| quartile")
     ax.set_ylabel("co-occupancy share of occupied\ncell-windows (%)")
     ax.set_title("(b) Crosswind conflict shift by band")
     ax.legend(frameon=False, loc="center right")
@@ -252,8 +252,15 @@ def _panel_trajair_crosswind(ax: plt.Axes, tj: pd.DataFrame) -> None:
 def _panel_pareto(ax: plt.Axes, paths: ProjectPaths) -> None:
     par = pd.read_csv(paths.tables_dir / "management_pareto.csv")
     pol = pd.read_csv(paths.tables_dir / "management_policy_summary.csv")
-    for split, style, lab in (("val", "-", "Val τ-grid"), ("test", "--", "Test τ-grid")):
-        s = par[(par["split"] == split) & (par["policy_id"].str.startswith("P2"))]
+    sc = None
+    vmax_delay = max(15.0, float(pol["mean_slot_delay_s"].max()))
+    curve_specs = [
+        ("P2-LGBM", "val", "-", "#7f8c8d", "Val τ-grid (P2-LGBM)"),
+        ("P2-LGBM", "test", "--", "#7f8c8d", "Test τ-grid (P2-LGBM)"),
+        ("P2-GPU", "test", "-.", "#8e44ad", "Test τ-grid (P2-GPU)"),
+    ]
+    for pid, split, style, lcol, lab in curve_specs:
+        s = par[(par["split"] == split) & (par["policy_id"] == pid)]
         s = s.dropna(subset=["tau"]).sort_values("mean_detour_overhead_pct")
         if len(s) == 0:
             continue
@@ -265,18 +272,19 @@ def _panel_pareto(ax: plt.Axes, paths: ProjectPaths) -> None:
             s=9,
             zorder=3,
             vmin=0,
-            vmax=max(15.0, float(pol["mean_slot_delay_s"].max())),
+            vmax=vmax_delay,
         )
         ax.plot(
             s["mean_detour_overhead_pct"],
             s["conflict_reduction_pct"],
             style,
-            color="#7f8c8d",
+            color=lcol,
             lw=0.7,
             label=lab,
         )
-    cb = plt.colorbar(sc, ax=ax, shrink=0.6, pad=0.01)
-    cb.set_label("mean slot delay (s)")
+    if sc is not None:
+        cb = plt.colorbar(sc, ax=ax, shrink=0.6, pad=0.01)
+        cb.set_label("mean slot delay (s)")
     markers = {"P0": ("s", "#2c3e50"), "P1": ("D", "#e67e22"), "P2-LGBM": ("*", "#c0392b")}
     markers["P2-GPU"] = ("P", "#8e44ad")
     for _, r in pol.iterrows():

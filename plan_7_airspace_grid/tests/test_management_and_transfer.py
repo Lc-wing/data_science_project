@@ -986,3 +986,38 @@ def test_cli_04_verifies_freeze_manifest_and_writes_all_outputs(
     (fdir / "trajair_graph_edges.csv").write_text("tampered\n", encoding="utf-8")
     with pytest.raises(ValueError, match="size mismatch|SHA-256"):
         mod.main(["--project-root", str(tmp_project_paths.root), "--n-boot", "50"])
+
+
+def test_p2_gpu_discovery_pins_fused_columns_and_rejects_lgbm_fallback(
+    tmp_project_paths: ProjectPaths,
+) -> None:
+    """Important #5: P2-GPU discovery pins fused columns so malformed files cannot use LGBM cols."""
+    from airspace_grid.analysis.management import _resolve_prediction_columns
+
+    base = pd.DataFrame(
+        {
+            "cell_id": ["x06_y05_z0"],
+            "date": ["2021-03-18"],
+            "window_idx": [1],
+            "p_hazard_lgbm_cal": [0.1],
+            "y_flow_hat_lgbm": [1.0],
+        }
+    )
+    for name in (
+        "lgbm_val_predictions.parquet",
+        "lgbm_test_predictions.parquet",
+        "gpu_fused_val_predictions.parquet",
+        "gpu_fused_test_predictions.parquet",
+    ):
+        base.to_parquet(tmp_project_paths.predictions_dir / name, index=False)
+
+    arms = discover_prediction_arms(tmp_project_paths.predictions_dir)
+    assert arms["P2-GPU"].get("p_col") == "p_hazard_fused_cal"
+    assert arms["P2-GPU"].get("flow_col") == "y_flow_hat_fused"
+    with pytest.raises(ValueError, match="p_hazard_fused_cal|calibrated hazard"):
+        _resolve_prediction_columns(
+            arms["P2-GPU"]["val"],
+            p_col=arms["P2-GPU"]["p_col"],
+            flow_col=arms["P2-GPU"]["flow_col"],
+        )
+

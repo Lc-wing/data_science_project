@@ -308,7 +308,7 @@ def test_gpu_fixture_fills_table2_and_passes_all_nine_gates(gpu_final_build: dic
     assert GPU_PENDING_TEXT not in tex
     # Synthetic values are pulled from the GPU artifacts, not invented by the template.
     assert "0.2047" in tex  # ST-GATv2 10M deviance
-    assert "0.812" in tex  # ST-GATv2 nominal-80% coverage
+    assert "0.762" in tex  # ST-GATv2 active-corridor nominal-80% coverage
     assert "0.933" in tex  # Qwen QLoRA FAA macro-F1
     gates = gpu_final_build["gates"]
     failing = {gid: g for gid, g in gates.items() if g["status"] != "PASS"}
@@ -382,3 +382,119 @@ def test_causal_wording_scanner_and_synoptic_disclosure() -> None:
         "Open-Meteo winds are coarse synoptic-scale reanalysis rather than street-canyon data."
     )
     assert not has_synoptic_disclosure("Open-Meteo winds were used.")
+
+
+# ---------------------------------------------------------------------------
+# Final review regression tests (Critical #1, #2; Important #2, #5)
+# ---------------------------------------------------------------------------
+
+
+def test_report_distinguishes_trajair_asos_from_hengqin_openmeteo(
+    cpu_preview_build: dict,
+) -> None:
+    """Critical #1: TrajAir weather is 5-min KBTP ASOS/METAR; Open-Meteo is Hengqin-Macao only."""
+    tex = Path(cpu_preview_build["tex_path"]).read_text(encoding="utf-8")
+    assert "Hourly weather from Open-Meteo" not in tex
+    assert "ASOS" in tex and "68,386" in tex
+    # Open-Meteo synoptic disclosure remains present (for Hengqin-Macao) and passes Gate 7.
+    assert "Open-Meteo" in tex and "synoptic" in tex
+    figs_src = (REAL_ROOT / "src" / "airspace_grid" / "figures.py").read_text(encoding="utf-8")
+    assert "synoptic |crosswind| quartile (Open-Meteo)" not in figs_src
+    assert "ASOS" in figs_src
+
+
+def test_report_preserves_preregistered_h1b_and_train_only_faa_nlp(
+    cpu_preview_build: dict,
+) -> None:
+    """Critical #2: Pre-registered H1b direction (no HARKing) and Train-only FAA NLP split."""
+    tex = Path(cpu_preview_build["tex_path"]).read_text(encoding="utf-8")
+    sec1 = tex.split(r"\section{Data Collection and Preparation}")[0]
+    assert "lower route-grid flow" not in sec1
+    assert "train/validation gold rows" not in tex
+    # Neighbor inflow IRR (1.232) must be cited in Results & Discussion.
+    assert "1.232" in tex
+
+
+def test_pareto_separates_p2_lgbm_and_p2_gpu_curves(tmp_path: Path) -> None:
+    """Important #2a: _panel_pareto must plot P2-LGBM and P2-GPU as distinct curves (no zigzag)."""
+    import matplotlib.pyplot as plt
+
+    from airspace_grid.figures import _panel_pareto
+
+    paths = _copy_real_project(tmp_path)
+    par_path = paths.tables_dir / "management_pareto.csv"
+    par = pd.read_csv(par_path)
+    gpu_rows = par[par["policy_id"] == "P2-LGBM"].copy()
+    gpu_rows["policy_id"] = "P2-GPU"
+    gpu_rows["conflict_reduction_pct"] = np.clip(gpu_rows["conflict_reduction_pct"] + 2.0, 0, 100)
+    pd.concat([par, gpu_rows], ignore_index=True).to_csv(par_path, index=False)
+
+    fig, ax = plt.subplots()
+    _panel_pareto(ax, paths)
+    labels = [ln.get_label() for ln in ax.get_lines()]
+    plt.close(fig)
+    assert any("P2-GPU" in lab for lab in labels), f"P2-GPU curve not separated: {labels}"
+    assert any("P2-LGBM" in lab for lab in labels), f"P2-LGBM curve not separated: {labels}"
+
+
+def test_gpu_final_build_updates_section5_and_uses_active_coverage(
+    gpu_final_build: dict,
+) -> None:
+    """Important #2b,c: Section 5 reflects Pass-2 GPU fusion/P2-GPU; Table 2A uses active cov."""
+    tex = Path(gpu_final_build["tex_path"]).read_text(encoding="utf-8")
+    sec5 = tex.split(r"\section{Results and Discussion}")[1]
+    assert "P2-GPU" in sec5 or "89.0" in sec5
+    assert "Meta-Fusion" in sec5 or "meta-fusion" in sec5
+    # Synthetic fixture has nominal_80_coverage_full=0.8123, nominal_80_coverage_active=0.7623.
+    assert "0.762" in tex
+    assert "0.812" not in tex
+
+
+def test_gate4_passes_with_real_student_names_replacing_placeholders(
+    cpu_preview_build: dict,
+) -> None:
+    """Important #2d: Gate 4 must pass when real student names/IDs replace placeholder text."""
+    from airspace_grid.report import compile_latex_pdf, run_nine_gate_audit
+
+    paths = cpu_preview_build["paths"]
+    orig_tex = Path(cpu_preview_build["tex_path"]).read_text(encoding="utf-8")
+    real_tex = (
+        orig_tex.replace("Member 1 (ID: XXXXXXX)", "Alice Chan (ID: 20231001)")
+        .replace("Member 2 (ID: XXXXXXX)", "Bob Li (ID: 20231002)")
+        .replace("Member 3 (ID: XXXXXXX)", "Carol Wong (ID: 20231003)")
+        .replace("Member 4 (ID: XXXXXXX)", "David Ho (ID: 20231004)")
+    )
+    alt_tex_path = paths.report_dir / "report_real_names.tex"
+    alt_tex_path.write_text(real_tex, encoding="utf-8")
+    compiled = compile_latex_pdf(alt_tex_path, output_pdf_name="real_names_check.pdf")
+    from airspace_grid.report import (
+        collect_report_claims,
+        detect_gpu_results,
+        render_report_template,
+    )
+
+    claims = collect_report_claims(paths)
+    tpl = render_report_template(
+        paths, claims, watermark=True, gpu_state=detect_gpu_results(paths)
+    )
+    gates = run_nine_gate_audit(
+        paths=paths,
+        template=tpl,
+        tex=real_tex,
+        used_keys=[],
+        claims=claims,
+        compiled=compiled,
+        require_gpu_results=False,
+    )
+    assert gates[4]["status"] == "PASS", gates[4]
+
+
+def test_docs_consistent_with_qwen4_and_priority_device_map() -> None:
+    """Important #5: Root README, plan README, and REMOTE_GPU_SSH_GUIDE match Qwen4 contract."""
+    root_readme = (REAL_ROOT.parent / "README.md").read_text(encoding="utf-8")
+    assert "Qwen/Qwen4-35B-A3B" in root_readme
+    assert "Qwen/Qwen3-32B" not in root_readme
+    assert (REAL_ROOT / "README.md").is_file()
+    guide = (REAL_ROOT / "REMOTE_GPU_SSH_GUIDE.md").read_text(encoding="utf-8")
+    assert "build_qwen4_priority_device_map" in guide
+

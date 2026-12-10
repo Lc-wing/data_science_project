@@ -2,21 +2,21 @@
 
 - Verdict: **CPU PREVIEW PASS (8/8 applicable gates passed; Gate 9 GPU provenance PENDING)**
 - Mode: CPU PREVIEW (watermarked: CPU PREVIEW – GPU results pending)
-- Generated (UTC): `2026-12-10T12:58:03+00:00`
-- PDF: `report/CS482_GroupX_LowAltitudeAirspaceGrid.pdf` (533,417 bytes)
-- Main-text length: `4.61` A4 pages (limit 3.0-5.0, target 4.5-4.8)
-- Numeric claims traced: `158` used in the report (registry size 228)
+- Generated (UTC): `2026-12-10T13:24:02+00:00`
+- PDF: `report/CS482_GroupX_LowAltitudeAirspaceGrid.pdf` (534,138 bytes)
+- Main-text length: `4.70` A4 pages (limit 3.0-5.0, target 4.5-4.8)
+- Numeric claims traced: `159` used in the report (registry size 228)
 
 ## Gates
 
 | Gate | Check | Status | Detail |
 | --- | --- | --- | --- |
-| Gate 1 | Main-text page budget (3.0-5.0 A4 pages; target 4.5-4.8) | **PASS** | main_text_pages=4.61 (end on Arabic page 5, last-page fill 0.61); References on PDF page 7; target 4.5-4.8, limit [3.0, 5.0] |
+| Gate 1 | Main-text page budget (3.0-5.0 A4 pages; target 4.5-4.8) | **PASS** | main_text_pages=4.70 (end on Arabic page 5, last-page fill 0.70); References on PDF page 7; target 4.5-4.8, limit [3.0, 5.0] |
 | Gate 2 | Single-column 11pt, onehalfspacing, A4 media box | **PASS** | 11pt/onehalfspacing/single-column=True; non-A4 pages=none (8 pages, 595.28x841.89 pt) |
-| Gate 3 | Five required CS482 sections, non-empty, no phase split | **PASS** | sections=['Research Question', 'Data Collection and Preparation', 'Data Analysis', 'Method Evaluation', 'Results and Discussion']; words per section=[239, 414, 663, 650, 531]; phase A/B hits=0 |
+| Gate 3 | Five required CS482 sections, non-empty, no phase split | **PASS** | sections=['Research Question', 'Data Collection and Preparation', 'Data Analysis', 'Method Evaluation', 'Results and Discussion']; words per section=[247, 448, 663, 653, 546]; phase A/B hits=0 |
 | Gate 4 | Cover page, References, Contribution Statement, AI Usage Declaration outside count | **PASS** | cover with names/IDs=True; back matter after main text=True; back matter leaking into main text=False |
 | Gate 5 | No unresolved citations/references or clipping overfull boxes | **PASS** | undefined refs/cites=0; '??' in PDF=False; overfull hboxes >1pt=0 (max 0.00pt) |
-| Gate 6 | 100% numeric claims traced to outputs/metrics & outputs/tables | **PASS** | traced 158/158 numeric claims (100% required); untraced template literals=none; source mismatches=0; claims missing from PDF text=none |
+| Gate 6 | 100% numeric claims traced to outputs/metrics & outputs/tables | **PASS** | traced 159/159 numeric claims (100% required); untraced template literals=none; source mismatches=0; claims missing from PDF text=none |
 | Gate 7 | Non-causal wording & Open-Meteo synoptic reanalysis disclosure | **PASS** | unhedged causal phrases=none; Open-Meteo synoptic reanalysis disclosed=True |
 | Gate 8 | Freeze integrity (verify_freeze_manifest) | **PASS** | verified=True; artifacts=12 |
 | Gate 9 | GPU provenance (real gpu_run_metadata.json from RTX PRO 6000) | **PENDING** | CPU preview (missing: gpu_run_metadata.json, table2_gpu_ablation.csv, faa_nlp_benchmark_gpu.csv, P2-GPU in management_policy_summary.csv (re-run scripts/04_grid_management_and_hengqin.py)); watermark applied |
@@ -185,6 +185,7 @@
 | `moran.reg.z` | `41.7` | `outputs/tables/h1a_morans_i_hubs.csv` | `[scope=KPIT_KAGC_regional]/cliff_z_sim` |
 | `moran.reg.p` | `0.001` | `outputs/tables/h1a_morans_i_hubs.csv` | `[scope=KPIT_KAGC_regional]/cliff_p_sim` |
 | `moran.reg.lisa_fdr` | `0` | `outputs/tables/h1a_morans_i_hubs.csv` | `[scope=KPIT_KAGC_regional]/cliff_lisa_sig_fdr_05` |
+| `h1b.neigh_irr` | `1.232` | `outputs/metrics/h1b_econometrics.json` | `confirmatory_family_holm/[test_id=y_flow:cell_fe:neighbor_inflow_t]/irr` |
 | `h1b.upper_irr` | `0.043` | `outputs/metrics/h1b_econometrics.json` | `confirmatory_family_holm/[test_id=y_hazard:pooled_band:band_upper_ge_350m]/irr` |
 | `h3.boot_days` | `16` | `outputs/metrics/h3_management_metrics.json` | `conflict_reduction_day_block_bootstrap_ci95/P1/n_days` |
 | `hq.tier1` | `477` | `outputs/metrics/hengqin_transfer_metrics.json` | `grid_summary/tier1_authorized_3d_cells` |

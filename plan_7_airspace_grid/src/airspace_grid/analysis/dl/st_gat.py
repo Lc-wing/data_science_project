@@ -430,6 +430,20 @@ def _summarize_pred_df(pred_df: pd.DataFrame) -> dict[str, Any]:
     }
 
 
+def _compute_val_brier_with_prior_shift(
+    raw_logits: np.ndarray,
+    y_hazard: np.ndarray,
+    *,
+    pos_weight: float,
+) -> float:
+    """Compute Val Brier score after removing `log(pos_weight)` class-reweighting shift."""
+    prior_shift = math.log(float(pos_weight)) if float(pos_weight) > 1.0 else 0.0
+    shifted = np.clip(np.asarray(raw_logits, dtype=np.float64) - prior_shift, -20.0, 20.0)
+    probs = expit(shifted)
+    y_arr = np.asarray(y_hazard, dtype=np.float64)
+    return float(np.mean((y_arr - probs) ** 2))
+
+
 def train_and_predict_stgat(
     *,
     graph_data: dict[str, Any],
@@ -540,8 +554,11 @@ def train_and_predict_stgat(
                 use_bf16=use_bf16,
             )
             va_dev = poisson_deviance(va["y_flow"].ravel(), va_ep["y_flow_hat"].ravel())
-            va_p = expit(np.clip(va_ep["hazard_logit"].ravel(), -20.0, 20.0))
-            va_brier = float(np.mean((va["y_hazard"].ravel().astype(np.float64) - va_p) ** 2))
+            va_brier = _compute_val_brier_with_prior_shift(
+                va_ep["hazard_logit"].ravel(),
+                va["y_hazard"].ravel(),
+                pos_weight=pos_w_scalar,
+            )
             val_obj = va_dev + 2.0 * va_brier
 
             if val_obj < best_val_obj - 1e-6:

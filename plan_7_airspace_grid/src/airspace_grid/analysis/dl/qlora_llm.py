@@ -79,6 +79,7 @@ EXCLUDED_LORA_PATH_SEGMENTS: frozenset[str] = frozenset(
 LLM_INT8_SKIP_MODULES: tuple[str, ...] = (
     "visual",
     "mtp",
+    "ple_ngram_embed",
     "lm_head",
     "gate",
     "shared_expert_gate",
@@ -315,6 +316,7 @@ def _build_bnb_4bit_config() -> Any:
             bnb_4bit_quant_type="nf4",
             bnb_4bit_use_double_quant=True,
             bnb_4bit_compute_dtype=torch.bfloat16,
+            llm_int8_enable_fp32_cpu_offload=True,
             llm_int8_skip_modules=list(LLM_INT8_SKIP_MODULES),
         )
     except ImportError:
@@ -323,6 +325,7 @@ def _build_bnb_4bit_config() -> Any:
             bnb_4bit_quant_type="nf4",
             bnb_4bit_use_double_quant=True,
             bnb_4bit_compute_dtype=torch.bfloat16,
+            llm_int8_enable_fp32_cpu_offload=True,
             llm_int8_skip_modules=list(LLM_INT8_SKIP_MODULES),
         )
 
@@ -641,6 +644,11 @@ def _call_model_loader_with_device_map(
         )
     except ValueError as exc_dm:
         if isinstance(device_map, dict) and "device_map" in str(exc_dm):
+            print(
+                f"[LLM] WARNING: Priority device_map rejected for {model_id} ({exc_dm}); "
+                "falling back to device_map='auto'.",
+                flush=True,
+            )
             return mdl_loader(
                 loader_kind,
                 model_id,
@@ -748,6 +756,11 @@ def load_quantized_or_bf16_lora_model(
             device_map=device_map,
             max_memory=max_memory,
         )
+        if probe_token_ids is not None:
+            dev0 = _model_input_device(base_model)
+            with torch.no_grad():
+                p_ids = probe_token_ids.to(dev0)
+                _ = base_model(input_ids=p_ids, attention_mask=torch.ones_like(p_ids))
 
     assert base_model is not None
     if hasattr(base_model, "config") and base_model.config is not None:
@@ -913,6 +926,7 @@ def _generate_json_extractions(
                 **enc,
                 max_new_tokens=max_new_tokens,
                 do_sample=False,
+                use_cache=True,
                 pad_token_id=tokenizer.pad_token_id,
                 eos_token_id=tokenizer.eos_token_id,
             )
@@ -1047,29 +1061,77 @@ def build_causal_json_sft_batch(
     }
 
 
+def _model_supports_logits_to_keep(model: Any) -> bool:
+    """Return True if `model.forward` (or underlying PEFT base model) accepts `logits_to_keep`."""
+    candidates = [model]
+    base = getattr(model, "base_model", None)
+    if base is not None:
+        candidates.append(base)
+        inner = getattr(base, "model", None)
+        if inner is not None:
+            candidates.append(inner)
+    for obj in candidates:
+        fwd = getattr(obj, "forward", None)
+        if fwd is None:
+            continue
+        try:
+            sig = inspect.signature(fwd)
+        except (TypeError, ValueError):
+            continue
+        if "logits_to_keep" in sig.parameters:
+            return True
+    return False
+
+
 def compute_causal_sft_loss(
     model: Any,
     batch: Mapping[str, torch.Tensor],
 ) -> torch.Tensor:
-    """Compute shifted causal cross-entropy strictly on non-masked (`!= -100`) completion tokens."""
+    """Compute shifted causal CE strictly on completion tokens without full-vocab fp32 upcast."""
     input_ids = batch["input_ids"]
     attention_mask = batch["attention_mask"]
     labels = batch["labels"]
+    seq_len = int(input_ids.size(1))
+    shift_labels = labels[:, 1:]
+    valid_pos = (shift_labels != -100).any(dim=0).nonzero(as_tuple=False)
+    first_valid = int(valid_pos[0].item()) if valid_pos.numel() > 0 else max(0, seq_len - 2)
+    keep_k = max(2, seq_len - first_valid)
+
     dev_type = "cuda" if input_ids.device.type == "cuda" else "cpu"
     ctx = (
         torch.amp.autocast("cuda", dtype=torch.bfloat16)
         if dev_type == "cuda"
         else torch.amp.autocast("cpu", enabled=False)
     )
+    use_keep = keep_k < seq_len and _model_supports_logits_to_keep(model)
     with ctx:
-        out = model(input_ids=input_ids, attention_mask=attention_mask)
-    shift_logits = out.logits[:, :-1, :].contiguous().float()
-    shift_labels = labels[:, 1:].contiguous()
-    return F.cross_entropy(
-        shift_logits.view(-1, shift_logits.size(-1)),
-        shift_labels.view(-1),
-        ignore_index=-100,
-    )
+        if use_keep:
+            try:
+                out = model(
+                    input_ids=input_ids,
+                    attention_mask=attention_mask,
+                    logits_to_keep=keep_k,
+                )
+            except TypeError:
+                use_keep = False
+                out = model(input_ids=input_ids, attention_mask=attention_mask)
+        else:
+            out = model(input_ids=input_ids, attention_mask=attention_mask)
+
+    logits = out.logits
+    if use_keep and int(logits.size(1)) == keep_k:
+        sub_logits = logits[:, :-1, :]
+        sub_labels = shift_labels[:, first_valid:]
+    else:
+        sub_logits = logits[:, first_valid:-1, :]
+        sub_labels = shift_labels[:, first_valid:]
+
+    valid_mask = sub_labels != -100
+    if not bool(valid_mask.any().item()):
+        return logits[:, -1, :].float().sum() * 0.0
+    valid_logits = sub_logits[valid_mask].float()
+    valid_targets = sub_labels[valid_mask]
+    return F.cross_entropy(valid_logits, valid_targets)
 
 
 def _train_yes_no_qlora_adapter(
@@ -1326,8 +1388,8 @@ def run_qwen4_dual_benchmarks(
     model_id: str = DEFAULT_FLAGSHIP_LLM_MODEL,
     allow_weight_download: bool = False,
     epochs: int = 1,
-    train_batch_size: int = 8,
-    grad_accum_steps: int = 2,
+    train_batch_size: int = 4,
+    grad_accum_steps: int = 4,
     eval_batch_size: int = 24,
     lr: float = 1e-4,
     lora_r: int = 16,

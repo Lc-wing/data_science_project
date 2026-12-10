@@ -333,7 +333,7 @@ _T2_COLS: tuple[tuple[str, str], ...] = (
     ("pr_hi", "pr_auc_ci_high"),
     ("pr_act", "pr_auc_active"),
     ("ece", "ece_full"),
-    ("cov", "nominal_80_coverage_full"),
+    ("cov", "nominal_80_coverage_active"),
     ("dm_flow", "dm_flow_p_holm"),
     ("dm_haz", "dm_hazard_p_holm"),
 )
@@ -1060,7 +1060,8 @@ def _build_table2(claims: dict[str, Claim]) -> str:
 \centering\small
 \caption{Unified KBTP Test comparison (panel A; next-window flow and conflict hazard; day-block
 bootstrap 95\% CIs) and counterfactual management outcomes (panel B; Test replay with $\tau$ tuned
-on Val). Dev.\ = mean Poisson deviance; Cov.\ = empirical coverage of the nominal 80\% interval.}
+on Val). Dev.\ = mean Poisson deviance; Cov.\ = active-corridor coverage of the nominal 80\%
+interval.}
 \label{tab:two}
 \begin{adjustbox}{max width=\textwidth}
 \begin{tabular}{lcccccc}
@@ -1145,6 +1146,45 @@ def _gpu_nlp_sentence(claims: dict[str, Claim]) -> str:
     )
 
 
+def _h2_discussion_sentence(claims: dict[str, Claim]) -> str:
+    if "t2.val_oof_meta_fusion.pr" in claims:
+        parts = [
+            r"LightGBM improves flow deviance over the GLM, while the Val OOF meta-fusion arm "
+            r"reaches a Test PR-AUC of <<t2.val_oof_meta_fusion.pr>>"
+        ]
+        if "t2.stgat_10m.dev" in claims:
+            parts.append(r"(10M ST-GATv2 deviance <<t2.stgat_10m.dev>>)")
+        if "t2.val_oof_meta_fusion.dm_haz" in claims:
+            parts.append(
+                r"with Brier HLN-DM $p_{\mathrm{Holm}}$=<<t2.val_oof_meta_fusion.dm_haz>> "
+                r"against LightGBM"
+            )
+        return (
+            " ".join(parts)
+            + r". Rare conflicts still recur in a few low-altitude voxels, so gains from "
+            r"deep-learning and LLM fusion are judged strictly by held-out Test evidence."
+        )
+    return (
+        r"LightGBM improves flow deviance, while the GLM matches it on conflict PR-AUC. "
+        r"Conflicts are rare and recur in the same few low-altitude voxels, so a cell prior "
+        r"already captures most of the ranking signal; the SHAP profile tells the same story, "
+        r"and the gain from non-linear models lies mainly in calibrated probabilities and flow "
+        r"volumes rather than in discovering new hotspots. We therefore report this null result "
+        r"as it stands instead of searching for a feature set that would reverse it."
+    )
+
+
+def _h3_gpu_sentence(claims: dict[str, Claim]) -> str:
+    if "h3.p2gpu.conflict_reduction_pct" in claims and "h3.p2gpu.ci_lo" in claims:
+        return (
+            r" Using meta-fused forecasts, P2-GPU achieved a <<h3.p2gpu.conflict_reduction_pct>>\% "
+            r"reduction [<<h3.p2gpu.ci_lo>>, <<h3.p2gpu.ci_hi>>] at "
+            r"<<h3.p2gpu.mean_detour_overhead_pct>>\% detour and "
+            r"<<h3.p2gpu.mean_slot_delay_s>>\,s delay."
+        )
+    return ""
+
+
 _PREAMBLE = r"""\documentclass[11pt,a4paper]{article}
 
 \usepackage[a4paper,top=1.70cm,bottom=1.70cm,left=1.90cm,right=1.90cm]{geometry}
@@ -1226,7 +1266,8 @@ Member 4 (ID: XXXXXXX) & Deep learning, LLM fine-tuning and management simulatio
 \begin{minipage}{0.86\textwidth}
 \small\raggedright
 \textbf{Scope notice.} All results are associational or counterfactual-simulation estimates on
-public data; no causal effect is claimed. Wind covariates are Open-Meteo synoptic reanalysis.
+public data; no causal effect is claimed. KBTP winds are 5-minute ASOS station observations;
+Hengqin--Macao winds are Open-Meteo synoptic reanalysis.
 [[COVER_STATUS]]
 \end{minipage}
 
@@ -1257,12 +1298,13 @@ traffic and proximity conflicts out of sample, and (iii) support predictive corr
 that reduces simulated conflicts at an acceptable detour and delay cost, with transferable
 lessons for Hengqin--Macao?} We test four pre-specified hypotheses. \textbf{H1a}: abrupt ceiling
 changes between adjacent LAANC cells (``ceiling cliffs'') are spatially clustered and associated
-with more severe UAS sighting reports. \textbf{H1b}: in a real terminal-area 3D grid, synoptic
-crosswind and gust excess are associated with lower route-grid flow and fewer co-occupancy
-conflicts. \textbf{H2}: machine-learning, graph and language models beat persistence and panel
-GLM baselines on chronologically held-out days. \textbf{H3}: forecast-triggered dynamic grid
-management (P2) outperforms an unmanaged replay (P0) and a static template (P1). All estimates are
-associations or counterfactual simulations; we make no causal claims.
+with more severe UAS sighting reports. \textbf{H1b}: in a real terminal-area 3D grid, stronger
+crosswind, gust excess and neighbour inflow are associated with higher route-grid flow and
+co-occupancy conflicts (null or sign-reversed findings reported as observed). \textbf{H2}:
+machine-learning, graph and language models beat persistence and panel GLM baselines on
+chronologically held-out days. \textbf{H3}: forecast-triggered dynamic grid management (P2)
+outperforms an unmanaged replay (P0) and a static template (P1). All estimates are associations or
+counterfactual simulations; we make no causal claims.
 
 \section{Data Collection and Preparation}
 \textbf{Static airspace.} We downloaded all FAA UAS Facility Map cells (<<faa.airports>> airports,
@@ -1280,30 +1322,34 @@ see only pre-outcome text. A deterministic parser was benchmarked on a manual
 <<nlp.regex.test.macro_f1_3task>>, <<nlp.regex.test.leak>> masked-text leaks;
 Table~\ref{tab:one}). As a deep-learning extraction step we fine-tune DeBERTa-v3
 \citep{he2023debertav3} and adapt \llmid{} \citep{qwen_modelcard} with QLoRA
-\citep{hu2022lora,dettmers2023qlora} on the train/validation gold rows. [[GPU_NLP]]
+\citep{hu2022lora,dettmers2023qlora} strictly on pre-FY25 Train incidents (Val/Test gold rows held
+out; FY25 Val used only for early stopping and calibration). [[GPU_NLP]]
 \textbf{3D traffic.} TrajAir \citep{patrikar2022trajair} provides <<tj.adsb_days>> days of ADS-B
 tracks at the non-towered KBTP airport. We voxelized airborne tracks into <<fz.candidate>>
 runway-aligned candidate voxels in three altitude bands (<<fz.active>> ever active), aggregated to
 15-minute windows (<<fz.windows>> per day), and defined flow (aircraft entering a voxel) and a
-conflict hazard (two or more aircraft co-occupying a voxel). Hourly weather from Open-Meteo
-(<<tj.weather_rows>> rows) was rotated into runway crosswind and gust excess; Open-Meteo winds are
-coarse synoptic-scale reanalysis \citep{zippenfenig2023openmeteo}, not local anemometer data. Days
-were split chronologically into <<fz.train_days>> Train, <<fz.val_days>> Val and
-<<fz.test_days>> Test days (<<h1b.rows>> valid panel rows). The Test block contains
-<<h2.act.days>> active \mbox{flight-days} out of <<h2.full.days>> Test calendar days (one day had no
-flights), so all active-corridor metrics and day-block bootstraps use <<h2.act.days>> days.
+conflict hazard (two or more aircraft co-occupying a voxel). Five-minute KBTP airport ASOS/METAR
+weather observations (<<tj.weather_rows>> rows, joined backward only) were rotated into runway
+crosswind and gust excess. Days were split chronologically into <<fz.train_days>> Train,
+<<fz.val_days>> Val and <<fz.test_days>> Test days (<<h1b.rows>> valid panel rows). The Test block
+contains <<h2.act.days>> active \mbox{flight-days} out of <<h2.full.days>> Test calendar days (one
+day had no flights), so active-corridor metrics and H3 day-block bootstraps use <<h2.act.days>>
+days (full-grid H2 spans all <<h2.full.days>> days).
 \textbf{Hengqin--Macao.} We built an H3 \citep{uber_h3} resolution-eight grid of <<hq.hex>>
 hexagons times three altitude bands (<<hq.cells3d>> 3D cells) with VMMC runway and heliport
 protection surfaces, <<hq.buildings>> building footprints (maximum <<hq.max_bldg>>\,m) and
-<<hq.vmmc_hours>> hourly VMMC weather records. All frozen tables are sealed in a SHA-256 manifest
-(<<fz.artifacts>> artifacts) that every analysis script verifies before running.
+<<hq.vmmc_hours>> hourly VMMC weather records (plus matching Hengqin Port records) from
+Open-Meteo; these Open-Meteo winds are coarse synoptic-scale reanalysis
+\citep{zippenfenig2023openmeteo}, not street-canyon anemometer data. All frozen tables are sealed
+in a SHA-256 manifest (<<fz.artifacts>> artifacts) that every analysis script verifies before
+running.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\textwidth]{[[FIG1]]}
 \caption{Empirical airspace diagnostics. (a) KPIT/KAGC LAANC ceiling-cliff map and FY20--FY26
 sighting severity shares by airport ceiling-cliff quartile (Wilson 95\% CIs). (b) TrajAir L1
-co-occupancy hotspots and conflict share by synoptic crosswind quartile and altitude band. (c)
+co-occupancy hotspots and conflict share by KBTP ASOS crosswind quartile and altitude band. (c)
 Counterfactual Pareto frontier of conflict reduction versus detour (colour: mean slot delay) for
 the Val and Test threshold grids, with P0, P1 and P2 Test outcomes.}
 \label{fig:one}
@@ -1353,7 +1399,7 @@ winds.
 persistence; both differences were significant after Holm adjustment ($p_{\mathrm{Holm}}$
 <<dm.full.flow_glm>> and <<dm.full.flow_pers>>; <<dm.n_tests>> tests). For the conflict hazard,
 however, calibrated LightGBM did not beat the GLM: PR-AUC was <<h2.full.lgbm.pr>>
-[<<h2.full.lgbm.pr_lo>>, <<h2.full.lgbm.pr_hi>>] against <<h2.full.glm.pr>> and
+[<<h2.full.lgbm.pr_lo>>, <<h2.full.lgbm.pr_hi>>] against <<h2.full.glm.pr>> for the GLM and
 <<h2.full.pers.pr>> for persistence, and the Brier-score DM test against the GLM gave
 $p_{\mathrm{Holm}}$=<<dm.full.haz_glm>>. In the active corridor (<<h2.act.rows>> cell-windows,
 <<h2.act_events>> events) the deviance gain over the GLM was not significant
@@ -1392,26 +1438,24 @@ or severe reports (IRR <<h1a.nb_se_cliff.est>>). A higher zero-ceiling share was
 \emph{fewer} close/evasive reports (IRR <<h1a.nb_ce_zero.est>>, $p_{\mathrm{Holm}}$
 <<h1a.nb_ce_zero.holm>>), plausibly because drones are excluded where ceilings are zero; this
 remains an association that may reflect reporting and exposure differences.
-\textbf{H1b is partly supported.} Synoptic crosswind was not associated with flow (IRR
-<<h1b.flow.cross.est>>, $p_{\mathrm{Holm}}$=<<h1b.flow.cross.holm>>) or conflicts. Each m/s of
-gust excess was associated with lower flow (IRR <<h1b.flow.gust.est>>, 95\% CI
-[<<h1b.flow.gust.lo>>, <<h1b.flow.gust.hi>>], $p_{\mathrm{Holm}}$ <<h1b.flow.gust.holm>>); the
-conflict estimate pointed the same way but did not survive Holm adjustment
-($p_{\mathrm{Holm}}$=<<h1b.haz.gust.holm>>). Conflicts concentrate in the lowest band: bands from
-350\,m upward had a conflict IRR of <<h1b.upper_irr>> relative to the lowest band.
-\textbf{H2 is supported for flow but not for conflict ranking}: LightGBM improves flow deviance,
-while the GLM matches it on conflict PR-AUC. Conflicts are rare and recur in the same few
-low-altitude voxels, so a cell fixed effect already captures most of the ranking signal; the
-SHAP profile tells the same story, and the gain from non-linear models lies mainly in calibrated
-probabilities and flow volumes rather than in discovering new hotspots. We therefore report this
-null result as it stands instead of searching for a feature set that would reverse it.
-\textbf{H3 is supported in simulation.} P2 removed
+\textbf{H1b shows mixed, sign-reversed wind results.} Against the pre-registered positive
+wind-shear hypothesis, KBTP ASOS crosswind was not associated with flow (IRR
+<<h1b.flow.cross.est>>, $p_{\mathrm{Holm}}$=<<h1b.flow.cross.holm>>) or conflicts, and each m/s of
+gust excess was associated with \emph{lower} flow (IRR <<h1b.flow.gust.est>>, 95\% CI
+[<<h1b.flow.gust.lo>>, <<h1b.flow.gust.hi>>], $p_{\mathrm{Holm}}$ <<h1b.flow.gust.holm>>,
+consistent with flights deferring in gusty weather); the conflict estimate pointed the same way
+without surviving Holm adjustment ($p_{\mathrm{Holm}}$=<<h1b.haz.gust.holm>>). Supporting the
+traffic-coupling part of H1b, neighbour inflow was positively associated with flow (IRR
+<<h1b.neigh_irr>>), and conflicts concentrated in the lowest band (bands from 350\,m upward had
+conflict IRR <<h1b.upper_irr>>).
+\textbf{H2 (forecasting):} [[H2_DISCUSSION]]
+\textbf{H3 is supported in simulation.} P2-LGBM removed
 <<h3.p2.conflict_reduction_pct>>\% of conflict slots (95\% CI
 [<<h3.p2.ci_lo>>, <<h3.p2.ci_hi>>] over <<h3.boot_days>> active days) versus
 <<h3.p1.conflict_reduction_pct>>\% [<<h3.p1.ci_lo>>, <<h3.p1.ci_hi>>] for P1, at a similar mean
 detour (<<h3.p2.mean_detour_overhead_pct>>\% vs.\ <<h3.p1.mean_detour_overhead_pct>>\%) plus a
 mean entry delay of <<h3.p2.mean_slot_delay_s>>\,s with <<h3.p2.pct_flights_held>>\% of flights
-held (Table~\ref{tab:two}, Figure~\ref{fig:one}c).
+held (Table~\ref{tab:two}, Figure~\ref{fig:one}c).[[H3_GPU_SUMMARY]]
 \textbf{Insights for Hengqin--Macao.} Of <<hq.tier1>> authorizable 3D cells, the cross-border
 corridor (<<hq.zone.corr>> hexagons) benefits most from splitting traffic into two vertical
 layers: in the winter-monsoon p90 scenario, simulated capacity rose by <<hq.win.p90.gain>>\% and
@@ -1427,9 +1471,10 @@ caps as the safety floor and add a forecast layer that holds or reroutes only th
 cells with elevated predicted risk, publishing the threshold and its detour and delay budgets so
 that operators can audit the trade-off.
 \textbf{Limitations.} Evidence comes from one general-aviation airport and <<h2.act.days>> active
-Test days; Open-Meteo winds are coarse synoptic reanalysis, FAA sightings are voluntary reports,
-and the Hengqin--Macao analysis is a parametric stress test rather than validation on local flight
-logs. Future work should use local anemometers and drone-operator logs and test P2 in shadow mode.
+Test days; Hengqin--Macao Open-Meteo winds are coarse synoptic reanalysis, FAA sightings are
+voluntary reports, and the Hengqin--Macao transfer is a parametric stress test rather than
+validation on local flight logs. Future work should use local anemometers and drone-operator logs
+and test P2 in shadow mode.
 \markmainend
 %% END-MAIN
 """
@@ -1525,6 +1570,8 @@ def render_report_template(
         "[[TABLE2]]": _build_table2(claims),
         "[[GPU_RESULTS]]": _gpu_results_paragraph(claims),
         "[[GPU_NLP]]": _gpu_nlp_sentence(claims),
+        "[[H2_DISCUSSION]]": _h2_discussion_sentence(claims),
+        "[[H3_GPU_SUMMARY]]": _h3_gpu_sentence(claims),
         "[[GPU_PROVENANCE]]": provenance,
     }
     for k, v in rep.items():
@@ -1706,7 +1753,11 @@ def run_nine_gate_audit(
     )
 
     # Gate 4: cover + back matter outside the counted main text.
-    cover_ok = "Member 1 (ID: XXXXXXX)" in norm_pages[0] and "CS482" in norm_pages[0]
+    cover_ok = (
+        bool(re.search(r"\bID:\s*[A-Za-z0-9_-]{4,}", norm_pages[0]))
+        and "Group member" in norm_pages[0]
+        and "CS482" in norm_pages[0]
+    )
     back = " ".join(norm_pages[end_page + 1:])
     back_ok = all(h in back for h in ("References", "Contribution Statement",
                                       "AI Usage Declaration"))

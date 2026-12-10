@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import inspect
 import json
+import math
 import subprocess
 import sys
 from pathlib import Path
@@ -1499,4 +1500,200 @@ def test_cli_05_routes_fusion_resume_preserves_deberta_and_llm_faa_gold_rows(
 
     meta_out = json.loads((metrics_dir / "gpu_run_metadata.json").read_text(encoding="utf-8"))
     assert meta_out["gpu_vram_gb"] == pytest.approx(96.0)
+
+
+def test_qwen4_sft_completion_slicing_kv_cache_and_bnb_cpu_offload() -> None:
+    """Critical #3: bnb CPU offload, sliced SFT logits, KV-cached decode, and fallback probe."""
+    from airspace_grid.analysis.dl.qlora_llm import (
+        _build_bnb_4bit_config,
+        _generate_json_extractions,
+        compute_causal_sft_loss,
+        load_quantized_or_bf16_lora_model,
+    )
+
+    bnb_cfg = _build_bnb_4bit_config()
+    assert getattr(bnb_cfg, "llm_int8_enable_fp32_cpu_offload", False) is True
+    assert "ple_ngram_embed" in list(getattr(bnb_cfg, "llm_int8_skip_modules", []))
+
+    # 1. compute_causal_sft_loss must pass logits_to_keep (when supported) and match exact CE
+    vocab = 32
+    torch.manual_seed(0)
+    full_logits = torch.randn(2, 10, vocab, requires_grad=True)
+
+    class _SpyCausalModel(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.seen_logits_to_keep: int | None = None
+            self.w = nn.Parameter(torch.ones(1))
+
+        def forward(
+            self,
+            input_ids: torch.Tensor,
+            attention_mask: torch.Tensor | None = None,
+            logits_to_keep: int = 0,
+        ) -> SimpleNamespace:
+            self.seen_logits_to_keep = logits_to_keep
+            logits = full_logits * self.w
+            if logits_to_keep > 0:
+                logits = logits[:, -logits_to_keep:, :]
+            return SimpleNamespace(logits=logits)
+
+    labels = torch.full((2, 10), -100, dtype=torch.long)
+    labels[0, 7:10] = torch.tensor([3, 5, 7])
+    labels[1, 8:10] = torch.tensor([2, 4])
+    batch = {
+        "input_ids": torch.ones((2, 10), dtype=torch.long),
+        "attention_mask": torch.ones((2, 10), dtype=torch.long),
+        "labels": labels,
+    }
+    spy_model = _SpyCausalModel()
+    loss_sliced = compute_causal_sft_loss(spy_model, batch)
+    assert spy_model.seen_logits_to_keep is not None and 0 < spy_model.seen_logits_to_keep < 10
+    ref_loss = torch.nn.functional.cross_entropy(
+        full_logits[:, :-1, :].reshape(-1, vocab),
+        labels[:, 1:].reshape(-1),
+        ignore_index=-100,
+    )
+    assert float(loss_sliced.item()) == pytest.approx(float(ref_loss.item()), rel=1e-5, abs=1e-5)
+
+    # 2. _generate_json_extractions must explicitly enable KV cache even when config.use_cache=False
+    class _SpyGenModel(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.config = SimpleNamespace(use_cache=False)
+            self.p = nn.Parameter(torch.zeros(1))
+            self.generate_kwargs: list[dict[str, Any]] = []
+
+        def generate(self, **kwargs: Any) -> torch.Tensor:
+            self.generate_kwargs.append(dict(kwargs))
+            in_ids = kwargs["input_ids"]
+            return torch.cat([in_ids, torch.full((in_ids.size(0), 2), 1, dtype=torch.long)], dim=1)
+
+    class _BatchEnc(dict):
+        def to(self, dev: Any) -> _BatchEnc:
+            return self
+
+    class _SpyTok:
+        pad_token_id = 0
+        eos_token_id = 2
+
+        def __call__(self, texts: list[str], **kwargs: Any) -> Any:
+            return _BatchEnc(
+                {
+                    "input_ids": torch.ones((len(texts), 4), dtype=torch.long),
+                    "attention_mask": torch.ones((len(texts), 4), dtype=torch.long),
+                }
+            )
+
+        def batch_decode(self, ids: torch.Tensor, skip_special_tokens: bool = True) -> list[str]:
+            return [
+                '{"exceeds_400ft": 1, "is_approach_departure": 0, "is_close_or_evasive": 0}'
+                for _ in range(ids.size(0))
+            ]
+
+    gen_model = _SpyGenModel()
+    _generate_json_extractions(
+        gen_model, _SpyTok(), ["prompt 1"], batch_size=1, max_new_tokens=16
+    )
+    assert gen_model.generate_kwargs and gen_model.generate_kwargs[0].get("use_cache") is True
+
+    # 3. bf16_lora_fallback branch must also run probe_token_ids forward check
+    class _BrokenFallbackModel(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.config = SimpleNamespace(use_cache=True)
+            self.p = nn.Parameter(torch.zeros(1))
+
+        def forward(self, **kwargs: Any) -> Any:
+            raise RuntimeError("bf16_fallback_probe_failed")
+
+    def _fake_cfg(model_id: str, **kwargs: Any) -> Any:
+        return SimpleNamespace(
+            model_type="qwen4_moe",
+            architectures=["Qwen4MoeForConditionalGeneration"],
+            text_config=SimpleNamespace(num_hidden_layers=2),
+        )
+
+    calls = {"n": 0}
+
+    def _fake_loader(loader_kind: str, model_id: str, **kwargs: Any) -> nn.Module:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("4bit_kernel_sm120_missing")
+        return _BrokenFallbackModel()
+
+    with pytest.raises(RuntimeError, match="bf16_fallback_probe_failed"):
+        load_quantized_or_bf16_lora_model(
+            "Qwen/Qwen4-35B-A3B",
+            vram_gb=96.0,
+            allow_weight_download=True,
+            require_cuda=False,
+            attach_lora=False,
+            probe_token_ids=torch.tensor([[1, 2]], dtype=torch.long),
+            _config_loader=_fake_cfg,
+            _model_loader=_fake_loader,
+        )
+
+
+def test_chronos2_uses_2d_context_with_1d_fallback_and_notebook_has_deberta_deps() -> None:
+    """Important #1: Chronos-2 2D (1, T) context with 1D fallback + Notebook DeBERTa deps."""
+    from airspace_grid.analysis.dl.chronos_runner import _predict_active_contexts
+
+    class _Strict2DChronos2:
+        def predict_quantiles(
+            self,
+            contexts: list[torch.Tensor],
+            *,
+            prediction_length: int,
+            quantile_levels: list[float],
+        ) -> tuple[torch.Tensor, torch.Tensor]:
+            for ctx in contexts:
+                if ctx.ndim != 2 or ctx.shape[0] != 1:
+                    raise ValueError(f"Chronos2 requires 2D (1, T) tensor, got {tuple(ctx.shape)}")
+            b = len(contexts)
+            return torch.full((b, 1, 3), 0.5), torch.full((b, 1), 0.5)
+
+    class _Strict1DChronosBolt:
+        def predict_quantiles(
+            self,
+            contexts: list[torch.Tensor],
+            *,
+            prediction_length: int,
+            quantile_levels: list[float],
+        ) -> tuple[torch.Tensor, torch.Tensor]:
+            for ctx in contexts:
+                if ctx.ndim != 1:
+                    raise ValueError(f"1D pipeline rejects ndim={ctx.ndim}")
+            b = len(contexts)
+            return torch.full((b, 1, 3), 0.25), torch.full((b, 1), 0.25)
+
+    ctxs = [np.array([1.0, 2.0, 3.0], dtype=np.float32), np.array([0.0, 1.0], dtype=np.float32)]
+    q2, m2 = _predict_active_contexts(
+        _Strict2DChronos2(), "chronos2", ctxs, batch_size=2, num_samples=8
+    )
+    assert q2.shape == (2, 3) and m2.shape == (2,)
+    q1, m1 = _predict_active_contexts(
+        _Strict1DChronosBolt(), "chronos2", ctxs, batch_size=2, num_samples=8
+    )
+    assert q1.shape == (2, 3) and m1.shape == (2,)
+
+    nb_text = (
+        PROJECT_ROOT / "notebooks" / "dl_llm_rtx_pro6000_colab_ssh.ipynb"
+    ).read_text(encoding="utf-8")
+    assert "sentencepiece" in nb_text and "protobuf" in nb_text
+
+
+def test_stgat_early_stopping_subtracts_prior_shift() -> None:
+    """Important #3: Val early-stopping Brier must subtract log(pos_weight) before sigmoid."""
+    from airspace_grid.analysis.dl.st_gat import _compute_val_brier_with_prior_shift
+
+    pos_weight = 25.0
+    true_p = np.array([0.002, 0.002, 0.002, 0.5], dtype=np.float64)
+    y = np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float64)
+    # Logits trained with pos_weight are shifted upward by +log(pos_weight).
+    raw_logits = np.log(true_p / (1.0 - true_p)) + math.log(pos_weight)
+    expected_brier = float(np.mean((y - true_p) ** 2))
+    actual_brier = _compute_val_brier_with_prior_shift(raw_logits, y, pos_weight=pos_weight)
+    assert actual_brier == pytest.approx(expected_brier, rel=1e-6, abs=1e-9)
+
 

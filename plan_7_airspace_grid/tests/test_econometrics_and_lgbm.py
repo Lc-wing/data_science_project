@@ -771,3 +771,46 @@ def test_end_to_end_h1a_h1b_h2_on_synthetic_frozen_fixture(
     assert req_cols.issubset(set(test_pred_df.columns))
     assert test_pred_df["y_flow_hat_lgbm"].dtype == np.float32
     assert test_pred_df["p_hazard_lgbm_cal"].dtype == np.float32
+
+
+def test_build_l2_logistic_regression_handles_sklearn_c_and_alpha() -> None:
+    """Important #4: Panel GLM LogisticRegression must support both sklearn C and alpha APIs."""
+    from airspace_grid.analysis.layer2_lgbm_shap import _make_l2_logistic_regression
+
+    class _LegacySklearnLogReg:
+        def __init__(
+            self,
+            *,
+            C: float = 1.0,
+            solver: str = "lbfgs",
+            max_iter: int = 100,
+            random_state: int | None = None,
+        ) -> None:
+            self.C = C
+            self.solver = solver
+            self.max_iter = max_iter
+            self.random_state = random_state
+
+    class _ModernSklearnLogReg:
+        def __init__(
+            self,
+            *,
+            alpha: float = 1.0,
+            solver: str = "lbfgs",
+            max_iter: int = 100,
+            random_state: int | None = None,
+        ) -> None:
+            self.alpha = alpha
+            self.solver = solver
+            self.max_iter = max_iter
+            self.random_state = random_state
+
+    m_old = _make_l2_logistic_regression(
+        alpha=0.01, max_iter=300, random_state=42, cls=_LegacySklearnLogReg
+    )
+    assert m_old.C == pytest.approx(100.0)
+    m_new = _make_l2_logistic_regression(
+        alpha=0.01, max_iter=300, random_state=42, cls=_ModernSklearnLogReg
+    )
+    assert m_new.alpha == pytest.approx(0.01)
+

@@ -116,6 +116,8 @@ def discover_prediction_arms(predictions_dir: Path) -> dict[str, dict[str, Any]]
             "test": pd.read_parquet(gpu_test_path),
             "arm_name": "gpu_fused",
             "policy_label": "P2-GPU (Meta-Fused ST-GATv2 + Qwen4-35B-A3B Dynamic 3D Management)",
+            "p_col": "p_hazard_fused_cal",
+            "flow_col": "y_flow_hat_fused",
         }
 
     return arms

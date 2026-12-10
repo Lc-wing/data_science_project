@@ -239,16 +239,30 @@ def _predict_active_contexts(
     q_chunks: list[np.ndarray] = []
     m_chunks: list[np.ndarray] = []
     for start in range(0, len(contexts), batch_size):
-        batch_ctx = [
-            torch.tensor(c, dtype=torch.float32) for c in contexts[start : start + batch_size]
-        ]
-        b_len = len(batch_ctx)
+        raw_slice = contexts[start : start + batch_size]
+        batch_ctx_1d = [torch.tensor(c, dtype=torch.float32) for c in raw_slice]
+        b_len = len(batch_ctx_1d)
         if hasattr(pipeline, "predict_quantiles"):
-            q_out, mean_out = pipeline.predict_quantiles(
-                batch_ctx,
-                prediction_length=1,
-                quantile_levels=[0.10, 0.50, 0.90],
-            )
+            if kind == "chronos2":
+                batch_ctx_2d = [t.unsqueeze(0) for t in batch_ctx_1d]
+                try:
+                    q_out, mean_out = pipeline.predict_quantiles(
+                        batch_ctx_2d,
+                        prediction_length=1,
+                        quantile_levels=[0.10, 0.50, 0.90],
+                    )
+                except (ValueError, TypeError):
+                    q_out, mean_out = pipeline.predict_quantiles(
+                        batch_ctx_1d,
+                        prediction_length=1,
+                        quantile_levels=[0.10, 0.50, 0.90],
+                    )
+            else:
+                q_out, mean_out = pipeline.predict_quantiles(
+                    batch_ctx_1d,
+                    prediction_length=1,
+                    quantile_levels=[0.10, 0.50, 0.90],
+                )
             q_np = (
                 q_out.detach().float().cpu().numpy()
                 if isinstance(q_out, torch.Tensor)
@@ -260,7 +274,7 @@ def _predict_active_contexts(
                 else np.stack([m.detach().float().cpu().numpy() for m in mean_out], axis=0)
             ).reshape(b_len)
         else:
-            samples = pipeline.predict(batch_ctx, prediction_length=1, num_samples=num_samples)
+            samples = pipeline.predict(batch_ctx_1d, prediction_length=1, num_samples=num_samples)
             s_np = np.maximum(samples.detach().float().cpu().numpy().reshape(b_len, -1), 0.0)
             q_np = np.quantile(s_np, [0.10, 0.50, 0.90], axis=1).T
             m_np = np.mean(s_np, axis=1)

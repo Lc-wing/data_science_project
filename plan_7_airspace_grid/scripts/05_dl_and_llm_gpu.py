@@ -129,8 +129,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--llm-train-batch-size",
         type=int,
-        default=8,
-        help="Micro-batch size for QLoRA training (default: 8).",
+        default=4,
+        help="Micro-batch size for QLoRA training (default: 4; grad_accum scales to eff. 16).",
     )
     parser.add_argument(
         "--max-train-briefings",

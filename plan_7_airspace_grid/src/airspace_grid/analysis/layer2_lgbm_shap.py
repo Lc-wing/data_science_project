@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import math
 from collections.abc import Sequence
@@ -97,6 +98,28 @@ def _fit_isotonic_fn(y_tr: np.ndarray, p_tr: np.ndarray) -> Any:
     return lambda p_new: np.asarray(
         iso.predict(np.asarray(p_new, dtype=np.float64)), dtype=np.float64
     )
+
+
+def _make_l2_logistic_regression(
+    *,
+    alpha: float = 0.01,
+    solver: str = "lbfgs",
+    max_iter: int = 300,
+    random_state: int | None = RANDOM_SEED,
+    cls: type[Any] = LogisticRegression,
+) -> Any:
+    """Instantiate L2 LogisticRegression compatibly across scikit-learn 1.5-1.8 (C) and 1.9+."""
+    params = inspect.signature(cls.__init__).parameters
+    kwargs: dict[str, Any] = {
+        "solver": solver,
+        "max_iter": max_iter,
+        "random_state": random_state,
+    }
+    if "alpha" in params:
+        kwargs["alpha"] = float(alpha)
+    else:
+        kwargs["C"] = 1.0 / max(float(alpha), 1e-12)
+    return cls(**kwargs)
 
 
 def fit_val_oof_calibrator(
@@ -929,7 +952,9 @@ def run_h2_cpu_baselines_and_lgbm(
     y_flow_glm_test = pois_glm.predict(glm_std_mat[test_mask]).astype(np.float32)
 
     if int(np.sum(y_haz_all[train_mask] == 1)) > 0:
-        logit_glm = LogisticRegression(alpha=0.01, solver="lbfgs", max_iter=300, random_state=seed)
+        logit_glm = _make_l2_logistic_regression(
+            alpha=0.01, solver="lbfgs", max_iter=300, random_state=seed
+        )
         logit_glm.fit(glm_std_mat[train_mask], y_haz_all[train_mask])
         p_haz_glm_val = logit_glm.predict_proba(glm_std_mat[val_mask])[:, 1].astype(np.float32)
         p_haz_glm_test = logit_glm.predict_proba(glm_std_mat[test_mask])[:, 1].astype(np.float32)
