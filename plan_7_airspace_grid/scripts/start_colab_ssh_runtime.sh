@@ -61,7 +61,6 @@ fi
 echo "[Plan 7 Colab-SSH] Installing tiktoken, QLoRA, Chronos-2, and Jupyter Colab WebSocket stack..."
 "${PYTHON_BIN}" -m pip install -U \
     tiktoken \
-    "transformers>=5.26.0" \
     peft \
     "bitsandbytes>=0.45.5" \
     accelerate \
@@ -73,9 +72,10 @@ echo "[Plan 7 Colab-SSH] Installing tiktoken, QLoRA, Chronos-2, and Jupyter Cola
     jupyterlab \
     notebook \
     jupyter_http_over_ws \
-    psutil || true
+    psutil
 
-# Verify native qwen4_moe registration; auto-upgrade from Hugging Face main if PyPI lags 5.26.0.dev0
+# Separately attempt PyPI transformers>=5.26.0; auto-upgrade from Hugging Face git if 5.26.0.dev0
+"${PYTHON_BIN}" -m pip install -U "transformers>=5.26.0" >/dev/null 2>&1 || true
 if ! "${PYTHON_BIN}" -c "from transformers.models.auto.configuration_auto import CONFIG_MAPPING; assert 'qwen4_moe' in CONFIG_MAPPING" >/dev/null 2>&1; then
     echo "[Plan 7 Colab-SSH] PyPI transformers lacks 'qwen4_moe'; upgrading from huggingface/transformers git..."
     "${PYTHON_BIN}" -m pip install -U "git+https://github.com/huggingface/transformers.git"

@@ -88,7 +88,6 @@ PY
 
     "${PYTHON_BIN}" -m pip install -U \
         tiktoken \
-        "transformers>=5.26.0" \
         peft \
         "bitsandbytes>=0.45.5" \
         accelerate \
@@ -99,8 +98,9 @@ PY
         chronos-forecasting \
         jupyterlab \
         jupyter_http_over_ws \
-        psutil || true
+        psutil
 
+    "${PYTHON_BIN}" -m pip install -U "transformers>=5.26.0" >/dev/null 2>&1 || true
     if ! "${PYTHON_BIN}" -c "from transformers.models.auto.configuration_auto import CONFIG_MAPPING; assert 'qwen4_moe' in CONFIG_MAPPING" >/dev/null 2>&1; then
         echo "[Plan 7 Remote GPU] Upgrading transformers from GitHub main for qwen4_moe support..."
         "${PYTHON_BIN}" -m pip install -U "git+https://github.com/huggingface/transformers.git"

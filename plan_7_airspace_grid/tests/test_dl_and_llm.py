@@ -693,10 +693,13 @@ def test_qwen4_moe_lora_filter_non_thinking_and_bf16_fallback(
     assert len(load_calls) == 2
     assert load_calls[0]["loader_kind"] == "image_text_to_text"
     assert load_calls[0]["trust_remote_code"] is True
-    assert load_calls[0]["device_map"] == "auto"
+    assert isinstance(load_calls[0]["device_map"], dict)
+    assert load_calls[0]["device_map"]["model.visual"] == "cpu"
+    assert load_calls[0]["device_map"]["mtp"] == "cpu"
     assert load_calls[0]["max_memory"] == {0: "81GiB", "cpu": "140GiB"}
     assert load_calls[0]["quantization_config"] is not None
     assert load_calls[1]["quantization_config"] is None
+    assert isinstance(load_calls[1]["device_map"], dict)
     assert load_calls[1]["max_memory"] == {0: "81GiB", "cpu": "140GiB"}
     assert loaded_res["precision_mode"] == "bf16_lora_fallback"
     assert loaded_res["revision"] == "c93e56b88723"
@@ -1097,3 +1100,403 @@ def test_gpu_cli_safety_gate_resume_hydration_colab_ssh_scripts_and_notebook(
             timeout=10,
         )
         assert chk.returncode == 1, f"Deliverable unexpectedly gitignored: {tracked_rel}"
+
+
+def test_peft_attacher_preserves_bf16_experts_and_ple_without_fp32_upcast(
+    monkeypatch: pytest.MonkeyPatch,
+    block_network: None,
+) -> None:
+    """Critical 1: PEFT attacher must never upcast bf16 3D MoE experts or PLE table to float32."""
+    from airspace_grid.analysis.dl.qlora_llm import (
+        _default_peft_attacher,
+        select_qwen4_text_lora_targets,
+    )
+
+    class _Bf16Qwen4Mini(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            layer0 = nn.Module()
+            layer0.self_attn = nn.ModuleDict(
+                {"q_proj": nn.Linear(8, 8, bias=False, dtype=torch.bfloat16)}
+            )
+            mlp = nn.Module()
+            mlp.experts = nn.Module()
+            mlp.experts.gate_up_proj = nn.Parameter(torch.randn(4, 8, 16, dtype=torch.bfloat16))
+            mlp.experts.down_proj = nn.Parameter(torch.randn(4, 8, 8, dtype=torch.bfloat16))
+            mlp.shared_expert = nn.ModuleDict(
+                {"gate_proj": nn.Linear(8, 8, bias=False, dtype=torch.bfloat16)}
+            )
+            layer0.mlp = mlp
+
+            layer2 = nn.Module()
+            layer2.ple_ngram_embed = nn.Embedding(32, 8, dtype=torch.bfloat16)
+            layer2.self_attn = nn.ModuleDict(
+                {"q_proj": nn.Linear(8, 8, bias=False, dtype=torch.bfloat16)}
+            )
+
+            self.model = nn.Module()
+            self.model.language_model = nn.Module()
+            self.model.language_model.layers = nn.ModuleList([layer0, nn.Module(), layer2])
+            self.enable_grads_called = False
+            self.grad_ckpt_kwargs: dict[str, Any] | None = None
+
+        def enable_input_require_grads(self) -> None:
+            self.enable_grads_called = True
+
+        def gradient_checkpointing_enable(
+            self, gradient_checkpointing_kwargs: dict[str, Any] | None = None
+        ) -> None:
+            self.grad_ckpt_kwargs = gradient_checkpointing_kwargs
+
+    def _poison_prepare_model_for_kbit_training(model: nn.Module, **kwargs: Any) -> nn.Module:
+        for param in model.parameters():
+            if param.dtype in (torch.float16, torch.bfloat16):
+                param.data = param.data.to(torch.float32)
+        return model
+
+    class _FakeLoraConfig:
+        def __init__(self, **kwargs: Any) -> None:
+            self.kwargs = kwargs
+
+    def _fake_get_peft_model(model: nn.Module, lora_cfg: _FakeLoraConfig) -> nn.Module:
+        # Attach a trainable LoRA adapter parameter without altering base parameter dtypes
+        model.register_parameter(
+            "lora_A_adapter",
+            nn.Parameter(torch.randn(2, 8, dtype=torch.float32), requires_grad=True),
+        )
+        return model
+
+    fake_peft = SimpleNamespace(
+        LoraConfig=_FakeLoraConfig,
+        get_peft_model=_fake_get_peft_model,
+        prepare_model_for_kbit_training=_poison_prepare_model_for_kbit_training,
+    )
+    monkeypatch.setitem(sys.modules, "peft", fake_peft)
+
+    mini = _Bf16Qwen4Mini()
+    targets = select_qwen4_text_lora_targets(mini)
+    wrapped = _default_peft_attacher(
+        mini,
+        targets,
+        lora_r=16,
+        lora_alpha=32,
+        lora_dropout=0.05,
+        is_quantized=True,
+    )
+
+    experts_mod = wrapped.model.language_model.layers[0].mlp.experts
+    ple_mod = wrapped.model.language_model.layers[2].ple_ngram_embed
+    assert experts_mod.gate_up_proj.dtype == torch.bfloat16
+    assert experts_mod.down_proj.dtype == torch.bfloat16
+    assert ple_mod.weight.dtype == torch.bfloat16
+    assert not experts_mod.gate_up_proj.requires_grad
+    assert not ple_mod.weight.requires_grad
+    assert wrapped.lora_A_adapter.requires_grad
+    assert mini.enable_grads_called is True
+    assert mini.grad_ckpt_kwargs == {"use_reentrant": False}
+
+
+def test_remote_shell_scripts_split_transformers_from_pypi_transaction() -> None:
+    """Critical 2: PyPI pip install must not bundle transformers>=5.26.0 or swallow failures."""
+    for rel_script in ("scripts/start_colab_ssh_runtime.sh", "scripts/run_remote_gpu.sh"):
+        txt = (PROJECT_ROOT / rel_script).read_text(encoding="utf-8")
+        # Normalize backslash line continuations into single logical commands
+        logical_lines = [
+            ln.strip() for ln in txt.replace("\\\n", " ").splitlines() if ln.strip()
+        ]
+        tiktoken_pip_lines = [
+            ln for ln in logical_lines if "pip install" in ln and "tiktoken" in ln
+        ]
+        assert len(tiktoken_pip_lines) == 1, f"Expected 1 tiktoken pip cmd in {rel_script}"
+        main_pip = tiktoken_pip_lines[0]
+        assert "transformers>=5.26.0" not in main_pip, (
+            f"transformers>=5.26.0 must be split out of main PyPI transaction in {rel_script}"
+        )
+        assert "|| true" not in main_pip, (
+            f"Main PyPI pip install must not hide errors behind '|| true' in {rel_script}"
+        )
+        for pkg in ("peft", "bitsandbytes>=0.45.5", "accelerate", "chronos-forecasting"):
+            assert pkg in main_pip
+
+        git_tf_lines = [
+            ln
+            for ln in logical_lines
+            if "pip install" in ln and "git+https://github.com/huggingface/transformers.git" in ln
+        ]
+        assert len(git_tf_lines) == 1
+        assert "|| true" not in git_tf_lines[0]
+
+
+def test_qwen4_priority_device_map_binary_gib_and_paged_adamw_cpu_guard(
+    monkeypatch: pytest.MonkeyPatch,
+    block_network: None,
+) -> None:
+    """Important 1: Offload visual/mtp/ple to CPU, keep 40 layers on GPU 0, guard PagedAdamW8bit."""
+    from airspace_grid.analysis.dl.qlora_llm import (
+        _select_lora_optimizer,
+        build_qwen4_priority_device_map,
+        cuda_total_memory_gib,
+    )
+
+    # 1. Binary GiB calculation (96 GiB = 96 * 1024**3 bytes -> 96.0, not 103.08 decimal GB)
+    assert cuda_total_memory_gib(96 * (1024**3)) == pytest.approx(96.0)
+
+    # 2. Priority device_map for 40-layer Qwen4MoeForConditionalGeneration with layer-2 PLE table
+    weight_keys = [
+        "model.visual.blocks.0.attn.qkv.weight",
+        "model.visual.merger.fc1.weight",
+        "model.language_model.embed_tokens.weight",
+        "model.language_model.norm.weight",
+        "lm_head.weight",
+        "mtp.layers.0.self_attn.q_proj.weight",
+        "mtp.layers.0.mlp.gate_proj.weight",
+    ]
+    for layer_idx in range(40):
+        weight_keys.append(
+            f"model.language_model.layers.{layer_idx}.input_layernorm.weight"
+        )
+        if layer_idx % 4 == 3:
+            weight_keys.append(
+                f"model.language_model.layers.{layer_idx}.self_attn.q_proj.weight"
+            )
+        else:
+            weight_keys.append(
+                f"model.language_model.layers.{layer_idx}.linear_attn.in_proj_qkv.weight"
+            )
+        weight_keys.append(
+            f"model.language_model.layers.{layer_idx}.mlp.shared_expert.gate_proj.weight"
+        )
+        weight_keys.append(
+            f"model.language_model.layers.{layer_idx}.mlp.experts.gate_up_proj"
+        )
+    # Layer 2 hosts the 41 GB sparse 20B PLE n-gram embedding table
+    weight_keys.append("model.language_model.layers.2.ple_ngram_embed.weight")
+
+    hf_cfg = SimpleNamespace(
+        model_type="qwen4_moe",
+        architectures=["Qwen4MoeForConditionalGeneration"],
+        text_config=SimpleNamespace(num_hidden_layers=40),
+    )
+    dmap = build_qwen4_priority_device_map(hf_cfg, vram_gb=96.0, weight_keys=weight_keys)
+    assert isinstance(dmap, dict)
+    assert dmap["model.visual"] == "cpu"
+    assert dmap["mtp"] == "cpu"
+    assert dmap["model.language_model.layers.2.ple_ngram_embed"] == "cpu"
+    assert dmap["model.language_model.embed_tokens"] == 0
+    assert dmap["model.language_model.norm"] == 0
+    assert dmap["lm_head"] == 0
+
+    # Every non-PLE decoder layer 0..39 (and layer 2's active attention/MoE children) MUST be on 0
+    for layer_idx in range(40):
+        if layer_idx == 2:
+            assert dmap["model.language_model.layers.2.linear_attn"] == 0
+            assert dmap["model.language_model.layers.2.mlp"] == 0
+            assert dmap["model.language_model.layers.2.input_layernorm"] == 0
+            assert "model.language_model.layers.2" not in dmap  # no overlapping parent prefix!
+        else:
+            assert dmap[f"model.language_model.layers.{layer_idx}"] == 0
+
+    # Verify every single weight key resolves to exactly one prefix in dmap
+    for wk in weight_keys:
+        matches = [
+            pfx for pfx in dmap if wk == pfx or wk.startswith(f"{pfx}.")
+        ]
+        assert len(matches) == 1, f"Weight key {wk!r} matched {matches} in device_map!"
+
+    # 3. PagedAdamW8bit guard when any trainable parameter lives on CPU
+    paged_called = False
+
+    class _FakePagedAdamW8bit(torch.optim.AdamW):
+        def __init__(self, params: Any, **kwargs: Any) -> None:
+            nonlocal paged_called
+            paged_called = True
+            super().__init__(params, **kwargs)
+
+    fake_bnb = SimpleNamespace(optim=SimpleNamespace(PagedAdamW8bit=_FakePagedAdamW8bit))
+    monkeypatch.setitem(sys.modules, "bitsandbytes", fake_bnb)
+
+    cpu_param = nn.Parameter(torch.randn(4, 4, device="cpu"), requires_grad=True)
+    opt = _select_lora_optimizer([cpu_param], lr=1e-4)
+    assert isinstance(opt, torch.optim.AdamW)
+    assert not isinstance(opt, _FakePagedAdamW8bit)
+    assert paged_called is False
+
+
+def test_faa_causal_json_sft_loss_masks_prompt_and_backpropagates(
+    block_network: None,
+) -> None:
+    """Important 2: Causal JSON SFT masks prompt/pad tokens to -100 and backpropagates cleanly."""
+    from airspace_grid.analysis.dl.datasets import parse_faa_llm_json_output
+    from airspace_grid.analysis.dl.qlora_llm import (
+        build_causal_json_sft_batch,
+        compute_causal_sft_loss,
+        format_faa_target_json,
+    )
+
+    gold_row = {
+        "uas_altitude_ft": 1500.0,
+        "exceeds_400ft": 1,
+        "is_approach_departure": 0,
+        "is_close_or_evasive": 0,
+        "gold_uas_altitude_ft": 1800.0,
+        "gold_exceeds_400ft": 1,
+        "gold_is_approach_departure": 1,
+        "gold_is_close_or_evasive": 1,
+    }
+    json_gold = format_faa_target_json(gold_row, prefer_gold=True)
+    assert parse_faa_llm_json_output(json_gold) == {
+        "uas_altitude_ft": 1800.0,
+        "exceeds_400ft": 1,
+        "is_approach_departure": 1,
+        "is_close_or_evasive": 1,
+    }
+    json_unk = format_faa_target_json(
+        {
+            "uas_altitude_ft": float("nan"),
+            "altitude_known": False,
+            "exceeds_400ft": 0,
+            "is_approach_departure": 1,
+            "is_close_or_evasive": 0,
+        },
+        prefer_gold=False,
+    )
+    assert parse_faa_llm_json_output(json_unk)["uas_altitude_ft"] is None
+
+    class _CharByteTokenizer:
+        pad_token_id = 0
+        eos_token_id = 2
+        eos_token = "<eos>"
+
+        def encode(self, text: str, add_special_tokens: bool = False) -> list[int]:
+            return [min(255, max(3, ord(ch))) for ch in text]
+
+    tok = _CharByteTokenizer()
+    prompts = [
+        "Extract JSON:\nNarrative: short\nJSON:",
+        "Extract JSON:\nNarrative: a longer text\nJSON:",
+    ]
+    targets = [json_gold, json_unk]
+    batch = build_causal_json_sft_batch(
+        tok,
+        prompts,
+        targets,
+        max_seq_len=320,
+        device=torch.device("cpu"),
+    )
+    assert batch["input_ids"].shape == batch["labels"].shape == batch["attention_mask"].shape
+    # Left-padded prompt tokens & pad tokens must all be masked to -100
+    pad_positions = batch["attention_mask"] == 0
+    assert (batch["labels"][pad_positions] == -100).all()
+    for row_i, p_txt in enumerate(prompts):
+        p_len = len(tok.encode(p_txt))
+        non_pad_idx = torch.nonzero(batch["attention_mask"][row_i] == 1, as_tuple=False).squeeze(-1)
+        prompt_pos = non_pad_idx[:p_len]
+        comp_pos = non_pad_idx[p_len:]
+        assert (batch["labels"][row_i, prompt_pos] == -100).all()
+        assert (batch["labels"][row_i, comp_pos] >= 0).all()
+
+    class _TinyCausalLM(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.emb = nn.Embedding(260, 16)
+            self.head = nn.Linear(16, 260)
+
+        def forward(self, input_ids: torch.Tensor, attention_mask: torch.Tensor) -> Any:
+            return SimpleNamespace(logits=self.head(self.emb(input_ids)))
+
+    lm = _TinyCausalLM()
+    sft_loss = compute_causal_sft_loss(lm, batch)
+    assert torch.isfinite(sft_loss) and float(sft_loss.item()) > 0.0
+    sft_loss.backward()
+    grad_total = sum(
+        float(p.grad.abs().sum().item()) for p in lm.parameters() if p.grad is not None
+    )
+    assert grad_total > 0.0
+
+
+def test_cli_05_routes_fusion_resume_preserves_deberta_and_llm_faa_gold_rows(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    block_network: None,
+) -> None:
+    """Important 3: --routes fusion --resume must preserve saved deberta & llm FAA gold tables."""
+    cli_path = PROJECT_ROOT / "scripts" / "05_dl_and_llm_gpu.py"
+    spec = importlib.util.spec_from_file_location("plan7_gpu_cli_fusion_test", cli_path)
+    assert spec is not None and spec.loader is not None
+    gpu_cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gpu_cli)
+
+    tmp_proj = tmp_path / "plan7_tmp_proj"
+    (tmp_proj / "data").mkdir(parents=True)
+    (tmp_proj / "data" / "frozen").symlink_to(PROJECT_ROOT / "data" / "frozen")
+    preds_dir = tmp_proj / "outputs" / "predictions"
+    metrics_dir = tmp_proj / "outputs" / "metrics"
+    tables_dir = tmp_proj / "outputs" / "tables"
+    for d in (preds_dir, metrics_dir, tables_dir):
+        d.mkdir(parents=True)
+
+    cpu_faa = pd.read_csv(PROJECT_ROOT / "outputs" / "tables" / "faa_nlp_benchmark_cpu.csv")
+    cpu_faa.to_csv(tables_dir / "faa_nlp_benchmark_cpu.csv", index=False)
+
+    deb_tbl = cpu_faa.copy()
+    deb_tbl["model"] = "deberta_v3_base"
+    deb_tbl.to_csv(preds_dir / "deberta_gold240_table.csv", index=False)
+
+    llm_zs = cpu_faa.copy()
+    llm_zs["model"] = "qwen4_35b_a3b_zero_shot"
+    llm_ql = cpu_faa.copy()
+    llm_ql["model"] = "qwen4_35b_a3b_qlora"
+    pd.concat([llm_zs, llm_ql], ignore_index=True).to_csv(
+        preds_dir / "llm_gold240_table.csv", index=False
+    )
+
+    # Use 4 Val days and 4 Test days for fast end-to-end main() execution
+    val_src = pd.read_parquet(
+        PROJECT_ROOT / "outputs" / "predictions" / "lgbm_val_predictions.parquet"
+    )
+    test_src = pd.read_parquet(
+        PROJECT_ROOT / "outputs" / "predictions" / "lgbm_test_predictions.parquet"
+    )
+    v_days = sorted(val_src["date"].unique().tolist())[:4]
+    t_days = sorted(test_src["date"].unique().tolist())[:4]
+    val_src.loc[val_src["date"].isin(v_days)].to_parquet(
+        preds_dir / "lgbm_val_predictions.parquet", index=False
+    )
+    test_src.loc[test_src["date"].isin(t_days)].to_parquet(
+        preds_dir / "lgbm_test_predictions.parquet", index=False
+    )
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "get_device_name", lambda idx=0: "NVIDIA RTX PRO 6000")
+    monkeypatch.setattr(
+        torch.cuda,
+        "get_device_properties",
+        lambda idx=0: SimpleNamespace(total_memory=96 * (1024**3), major=12, minor=0),
+    )
+
+    rc = gpu_cli.main(
+        [
+            "--allow-weight-download",
+            "--routes",
+            "fusion",
+            "--resume",
+            "--project-root",
+            str(tmp_proj),
+            "--n-boot",
+            "20",
+        ]
+    )
+    assert rc == 0
+
+    gpu_faa_out = pd.read_csv(tables_dir / "faa_nlp_benchmark_gpu.csv")
+    assert set(gpu_faa_out["model"].unique().tolist()) == {
+        "deterministic_regex_parser",
+        "deberta_v3_base",
+        "qwen4_35b_a3b_zero_shot",
+        "qwen4_35b_a3b_qlora",
+    }
+    assert len(gpu_faa_out) == 16
+
+    meta_out = json.loads((metrics_dir / "gpu_run_metadata.json").read_text(encoding="utf-8"))
+    assert meta_out["gpu_vram_gb"] == pytest.approx(96.0)
+

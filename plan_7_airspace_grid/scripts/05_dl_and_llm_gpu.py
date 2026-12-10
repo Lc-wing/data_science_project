@@ -41,6 +41,7 @@ from airspace_grid.analysis.dl.fusion import (
 )
 from airspace_grid.analysis.dl.qlora_llm import (
     DEFAULT_FLAGSHIP_LLM_MODEL,
+    cuda_total_memory_gib,
     require_cuda_and_download_flag,
     run_qwen4_dual_benchmarks,
     select_default_llm_for_vram,
@@ -227,9 +228,13 @@ def hydrate_saved_gpu_state(
         stage_metrics["deberta_faa"] = json.loads(deb_mp.read_text(encoding="utf-8"))
 
     faa_gpu_tbl = tables_dir / "faa_nlp_benchmark_gpu.csv"
+    deb_gold_tbl = preds_dir / "deberta_gold240_table.csv"
+    llm_gold_tbl = preds_dir / "llm_gold240_table.csv"
     saved_faa_tables: list[pd.DataFrame] = []
-    if faa_gpu_tbl.is_file() and "all" not in run_set:
-        saved_faa_tables.append(pd.read_csv(faa_gpu_tbl))
+    if "all" not in run_set:
+        for tbl_path in (faa_gpu_tbl, deb_gold_tbl, llm_gold_tbl):
+            if tbl_path.is_file():
+                saved_faa_tables.append(pd.read_csv(tbl_path))
 
     return {
         "metadata": saved_meta,
@@ -250,7 +255,7 @@ def main(argv: list[str] | None = None) -> int:
     t0 = time.perf_counter()
     gpu_name = str(torch.cuda.get_device_name(0))
     props = torch.cuda.get_device_properties(0)
-    vram_gb = float(props.total_memory / 1e9)
+    vram_gb = cuda_total_memory_gib(props.total_memory)
     sm_arch = f"sm_{props.major}{props.minor}"
     resolved_llm = (
         select_default_llm_for_vram(vram_gb) if args.llm_model == "auto" else args.llm_model
@@ -265,7 +270,7 @@ def main(argv: list[str] | None = None) -> int:
         directory.mkdir(parents=True, exist_ok=True)
 
     print(
-        f"[Plan7-GPU] GPU={gpu_name} ({vram_gb:.1f} GB, {sm_arch}, torch={torch.__version__}) "
+        f"[Plan7-GPU] GPU={gpu_name} ({vram_gb:.1f} GiB, {sm_arch}, torch={torch.__version__}) "
         f"| LLM={resolved_llm} | routes={args.routes} | resume={args.resume}",
         flush=True,
     )
@@ -277,8 +282,18 @@ def main(argv: list[str] | None = None) -> int:
     gold_df = bundle["faa_gold_df"]
     feat_m = bundle["feature_manifest"]
 
-    lgbm_val_df = pd.read_parquet(paths.predictions_dir / "lgbm_val_predictions.parquet")
-    lgbm_test_df = pd.read_parquet(paths.predictions_dir / "lgbm_test_predictions.parquet")
+    lgbm_val_p = (
+        preds_dir / "lgbm_val_predictions.parquet"
+        if (preds_dir / "lgbm_val_predictions.parquet").is_file()
+        else paths.predictions_dir / "lgbm_val_predictions.parquet"
+    )
+    lgbm_test_p = (
+        preds_dir / "lgbm_test_predictions.parquet"
+        if (preds_dir / "lgbm_test_predictions.parquet").is_file()
+        else paths.predictions_dir / "lgbm_test_predictions.parquet"
+    )
+    lgbm_val_df = pd.read_parquet(lgbm_val_p)
+    lgbm_test_df = pd.read_parquet(lgbm_test_p)
 
     run_set = set(args.routes)
     run_all = "all" in run_set
@@ -287,9 +302,14 @@ def main(argv: list[str] | None = None) -> int:
     stage_metrics = hydrated["stage_metrics"]
 
     faa_gold_parts: list[pd.DataFrame] = []
-    cpu_faa_path = paths.tables_dir / "faa_nlp_benchmark_cpu.csv"
+    cpu_faa_path = (
+        tables_dir / "faa_nlp_benchmark_cpu.csv"
+        if (tables_dir / "faa_nlp_benchmark_cpu.csv").is_file()
+        else paths.tables_dir / "faa_nlp_benchmark_cpu.csv"
+    )
     if cpu_faa_path.is_file():
         faa_gold_parts.append(pd.read_csv(cpu_faa_path))
+    faa_gold_parts.extend(hydrated["saved_faa_tables"])
 
     # 1. Stage 1: 3D SpatioTemporalGATv2 (1M & 10M presets, 5 seeds)
     if run_all or "stgat" in run_set:

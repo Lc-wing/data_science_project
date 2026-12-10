@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import gc
 import inspect
+import json
 import math
 import re
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from types import SimpleNamespace
 from typing import Any, Literal
 
@@ -85,6 +86,11 @@ LLM_INT8_SKIP_MODULES: tuple[str, ...] = (
     "attn_hyper_connection",
     "mlp_hyper_connection",
 )
+
+
+def cuda_total_memory_gib(total_bytes: int | float) -> float:
+    """Convert raw CUDA byte counts (`total_memory` / `max_memory_allocated`) to binary GiB."""
+    return float(total_bytes) / float(1024**3)
 
 
 def select_default_llm_for_vram(vram_gb: float) -> str:
@@ -341,6 +347,248 @@ def _default_hf_model_loader(loader_kind: str, model_id: str, **kwargs: Any) -> 
         return cls.from_pretrained(model_id, torch_dtype=torch.bfloat16, **kwargs)
 
 
+_PARAM_LEAF_ATTRS: frozenset[str] = frozenset(
+    {
+        "weight",
+        "bias",
+        "inv_freq",
+        "cos_cached",
+        "sin_cached",
+        "A_log",
+        "dt_bias",
+        "D",
+    }
+)
+
+_EXPERT_PACKED_PARAM_ATTRS: frozenset[str] = frozenset(
+    {
+        "gate_up_proj",
+        "down_proj",
+        "gate_proj",
+        "up_proj",
+    }
+)
+
+_STRUCTURAL_CONTAINERS: frozenset[str] = frozenset(
+    {
+        "",
+        "model",
+        "model.language_model",
+        "model.language_model.layers",
+        "language_model",
+        "language_model.layers",
+        "model.layers",
+        "layers",
+    }
+)
+
+_CPU_OFFLOAD_SEGMENTS: frozenset[str] = frozenset(
+    {
+        "visual",
+        "vision_tower",
+        "vision_model",
+        "audio_tower",
+        "audio_model",
+        "mtp",
+    }
+)
+
+
+def _strip_tensor_key_to_module_path(raw_key: str) -> tuple[str, bool]:
+    """Map a checkpoint parameter/buffer key to its owning `nn.Module` path."""
+    parts = [p for p in str(raw_key).strip().split(".") if p]
+    if len(parts) <= 1:
+        return str(raw_key).strip(), False
+    leaf = parts[-1]
+    parent = parts[-2]
+    if leaf in _PARAM_LEAF_ATTRS or (
+        parent == "experts" and leaf in _EXPERT_PACKED_PARAM_ATTRS
+    ):
+        return ".".join(parts[:-1]), True
+    return ".".join(parts), False
+
+
+def _is_cpu_offload_module(module_prefix: str, *, offload_ple: bool) -> bool:
+    """Identify unused multimodal/MTP subtrees and 41 GB PLE n-gram tables for CPU offload."""
+    segs = [s.lower() for s in module_prefix.split(".") if s]
+    if any(s in _CPU_OFFLOAD_SEGMENTS for s in segs):
+        return True
+    if offload_ple and any(
+        s == "ple" or s.startswith("ple_") or s.endswith("_ple") or "ngram" in s
+        for s in segs
+    ):
+        return True
+    return False
+
+
+def _resolve_qwen4_tensor_keys(
+    hf_cfg: Any,
+    *,
+    model_id: str | None,
+    allow_hub_index: bool,
+) -> list[str]:
+    """Inspect meta-initialized module hierarchy or safetensors index without loading weights."""
+    discovered: list[str] = []
+    if hasattr(hf_cfg, "to_dict"):
+        try:
+            from accelerate import init_empty_weights
+            from transformers import AutoModelForImageTextToText
+
+            with init_empty_weights():
+                meta_mdl = AutoModelForImageTextToText.from_config(
+                    hf_cfg, trust_remote_code=True
+                )
+            discovered.extend(name for name, _ in meta_mdl.named_parameters())
+            discovered.extend(name for name, _ in meta_mdl.named_buffers())
+            del meta_mdl
+        except Exception:
+            pass
+
+    if model_id:
+        idx_path: str | None = None
+        try:
+            from huggingface_hub import hf_hub_download, try_to_load_from_cache
+
+            cached = try_to_load_from_cache(model_id, "model.safetensors.index.json")
+            if isinstance(cached, str):
+                idx_path = cached
+            elif allow_hub_index and not discovered:
+                idx_path = hf_hub_download(model_id, "model.safetensors.index.json")
+        except Exception:
+            idx_path = None
+        if idx_path:
+            try:
+                with open(idx_path, encoding="utf-8") as fh:
+                    weight_map = json.load(fh).get("weight_map", {})
+                if isinstance(weight_map, dict):
+                    discovered.extend(str(k) for k in weight_map)
+            except Exception:
+                pass
+
+    if discovered:
+        return sorted(set(discovered))
+
+    text_cfg = getattr(hf_cfg, "text_config", None)
+    num_layers = int(
+        getattr(text_cfg, "num_hidden_layers", None)
+        or getattr(hf_cfg, "num_hidden_layers", None)
+        or 40
+    )
+    mt = str(getattr(hf_cfg, "model_type", "") or "").strip().lower()
+    synth = [
+        "model.visual.blocks.0.attn.qkv.weight",
+        "model.language_model.embed_tokens.weight",
+        "model.language_model.norm.weight",
+        "lm_head.weight",
+        "mtp.layers.0.self_attn.q_proj.weight",
+    ]
+    for layer_idx in range(num_layers):
+        synth.append(f"model.language_model.layers.{layer_idx}.input_layernorm.weight")
+        synth.append(
+            f"model.language_model.layers.{layer_idx}.post_attention_layernorm.weight"
+        )
+        attn_kind = "self_attn" if layer_idx % 4 == 3 else "linear_attn"
+        synth.append(f"model.language_model.layers.{layer_idx}.{attn_kind}.out_proj.weight")
+        synth.append(
+            f"model.language_model.layers.{layer_idx}.mlp.shared_expert.gate_proj.weight"
+        )
+        synth.append(f"model.language_model.layers.{layer_idx}.mlp.experts.gate_up_proj")
+        if mt == "qwen4_moe" and layer_idx == 2:
+            synth.append("model.language_model.layers.2.ple_ngram_embed.weight")
+    return synth
+
+
+def build_qwen4_priority_device_map(
+    hf_cfg: Any,
+    *,
+    vram_gb: float,
+    model_id: str | None = None,
+    weight_keys: Sequence[str] | None = None,
+    allow_hub_index: bool = False,
+) -> dict[str, int | str] | str:
+    """Build a disjoint `accelerate` `device_map` offloading `visual`, `mtp`, and `ple` to CPU.
+
+    Prevents sequential `device_map='auto'` from placing `model.visual` and layer-2
+    `ple_ngram_embed` (`41 GB`) on GPU `0` ahead of active `model.language_model.layers.*` blocks,
+    keeping all 40 active MoE decoder layers, `embed_tokens`, `norm`, and `lm_head` on GPU `0`.
+    """
+    loader_kind = detect_model_loader_kind(
+        getattr(hf_cfg, "model_type", ""),
+        getattr(hf_cfg, "architectures", []) or [],
+    )
+    if loader_kind == "causal_lm" and weight_keys is None:
+        return "auto"
+
+    raw_keys = (
+        [str(k) for k in weight_keys]
+        if weight_keys is not None
+        else _resolve_qwen4_tensor_keys(
+            hf_cfg, model_id=model_id, allow_hub_index=allow_hub_index
+        )
+    )
+    if not raw_keys:
+        return "auto"
+
+    offload_ple = float(vram_gb) < 140.0
+    children: dict[str, set[str]] = {"": set()}
+    direct_params_by_module: dict[str, set[str]] = {}
+
+    for rk in raw_keys:
+        mod_path, was_stripped = _strip_tensor_key_to_module_path(rk)
+        if not mod_path:
+            continue
+        if was_stripped:
+            direct_params_by_module.setdefault(mod_path, set()).add(rk)
+        cur = ""
+        for seg in mod_path.split("."):
+            nxt = seg if not cur else f"{cur}.{seg}"
+            children.setdefault(cur, set()).add(nxt)
+            cur = nxt
+            children.setdefault(cur, set())
+
+    memo_devs: dict[str, set[int | str]] = {}
+
+    def _subtree_devices(node: str) -> set[int | str]:
+        if node in memo_devs:
+            return memo_devs[node]
+        if node and _is_cpu_offload_module(node, offload_ple=offload_ple):
+            res: set[int | str] = {"cpu"}
+        elif not children.get(node):
+            res = {0}
+        else:
+            res = set()
+            if node in direct_params_by_module:
+                res.add(0)
+            for ch in children[node]:
+                res.update(_subtree_devices(ch))
+        memo_devs[node] = res
+        return res
+
+    dmap: dict[str, int | str] = {}
+
+    def _visit(node: str) -> None:
+        if node and _is_cpu_offload_module(node, offload_ple=offload_ple):
+            dmap[node] = "cpu"
+            return
+        devs = _subtree_devices(node)
+        if node not in _STRUCTURAL_CONTAINERS and len(devs) == 1:
+            dmap[node] = next(iter(devs))
+            return
+        chs = sorted(children.get(node, ()))
+        if not chs:
+            if node:
+                dmap[node] = 0
+            return
+        if node in direct_params_by_module:
+            for rk in sorted(direct_params_by_module[node]):
+                dmap[rk] = 0
+        for ch in chs:
+            _visit(ch)
+
+    _visit("")
+    return dmap or "auto"
+
+
 def _default_peft_attacher(
     base_model: nn.Module,
     target_modules: list[str],
@@ -350,13 +598,13 @@ def _default_peft_attacher(
     lora_dropout: float,
     is_quantized: bool,
 ) -> nn.Module:
-    from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
+    """Freeze base weights in-place without `prepare_model_for_kbit_training` fp32 upcasting."""
+    del is_quantized
+    from peft import LoraConfig, get_peft_model
 
     work_model = base_model
-    if is_quantized:
-        work_model = prepare_model_for_kbit_training(
-            work_model, use_gradient_checkpointing=False
-        )
+    for param in work_model.parameters():
+        param.requires_grad = False
     if hasattr(work_model, "enable_input_require_grads"):
         work_model.enable_input_require_grads()
     if hasattr(work_model, "gradient_checkpointing_enable"):
@@ -371,6 +619,37 @@ def _default_peft_attacher(
         target_modules=target_modules,
     )
     return get_peft_model(work_model, lora_cfg)
+
+
+def _call_model_loader_with_device_map(
+    mdl_loader: Callable[..., nn.Module],
+    loader_kind: str,
+    model_id: str,
+    *,
+    quantization_config: Any,
+    device_map: dict[str, int | str] | str,
+    max_memory: dict[int | str, str],
+) -> nn.Module:
+    try:
+        return mdl_loader(
+            loader_kind,
+            model_id,
+            quantization_config=quantization_config,
+            device_map=device_map,
+            max_memory=max_memory,
+            trust_remote_code=True,
+        )
+    except ValueError as exc_dm:
+        if isinstance(device_map, dict) and "device_map" in str(exc_dm):
+            return mdl_loader(
+                loader_kind,
+                model_id,
+                quantization_config=quantization_config,
+                device_map="auto",
+                max_memory=max_memory,
+                trust_remote_code=True,
+            )
+        raise
 
 
 def load_quantized_or_bf16_lora_model(
@@ -388,13 +667,12 @@ def load_quantized_or_bf16_lora_model(
     _model_loader: Callable[..., nn.Module] | None = None,
     _peft_attacher: Callable[..., nn.Module] | None = None,
 ) -> dict[str, Any]:
-    """Load `Qwen/Qwen4-35B-A3B` in 4-bit NF4 with `max_memory` protection & `sm_120` bf16 fallback.
+    """Load `Qwen/Qwen4-35B-A3B` in 4-bit NF4 with priority CPU offload & `sm_120` bf16 fallback.
 
-    Attempts 4-bit NF4 double-quant `BitsAndBytesConfig` (`llm_int8_skip_modules` protecting
-    `visual`, `mtp`, routers, `indexer`, and `hyper_connection`) with `device_map='auto'` and
-    `max_memory={0: '81GiB', 'cpu': '140GiB'}`. If Blackwell `sm_120` 4-bit kernels fail on a
-    `>= 76.0 GB` GPU (e.g., `96 GB` RTX PRO 6000), seamlessly falls back to native `torch.bfloat16`
-    LoRA under the exact same `max_memory` budget so the `113.65 GB` checkpoint never OOMs VRAM.
+    Offloads unused `model.visual`, `mtp`, and the `41 GB` sparse `ple_ngram_embed` table to CPU
+    while keeping all 40 active MoE text layers on GPU `0` under `max_memory={0: '81GiB', 'cpu':
+    '140GiB'}`. If Blackwell `sm_120` 4-bit kernels fail on a `>= 76.0 GiB` GPU, falls back to
+    native `torch.bfloat16` LoRA under the exact same priority `device_map` and `max_memory` cap.
     """
     if require_cuda:
         require_cuda_and_download_flag(
@@ -415,6 +693,12 @@ def load_quantized_or_bf16_lora_model(
         getattr(hf_cfg, "architectures", []) or [],
     )
     max_memory = build_max_memory_map(vram_gb)
+    device_map = build_qwen4_priority_device_map(
+        hf_cfg,
+        vram_gb=vram_gb,
+        model_id=model_id,
+        allow_hub_index=bool(require_cuda and allow_weight_download),
+    )
     bnb_cfg = _build_bnb_4bit_config()
 
     precision_mode = "bnb_nf4_bf16"
@@ -423,16 +707,16 @@ def load_quantized_or_bf16_lora_model(
     is_quantized = True
 
     try:
-        base_model = mdl_loader(
+        base_model = _call_model_loader_with_device_map(
+            mdl_loader,
             loader_kind,
             model_id,
             quantization_config=bnb_cfg,
-            device_map="auto",
+            device_map=device_map,
             max_memory=max_memory,
-            trust_remote_code=True,
         )
         if probe_token_ids is not None:
-            dev0 = next(base_model.parameters()).device
+            dev0 = _model_input_device(base_model)
             with torch.no_grad():
                 p_ids = probe_token_ids.to(dev0)
                 _ = base_model(input_ids=p_ids, attention_mask=torch.ones_like(p_ids))
@@ -444,7 +728,7 @@ def load_quantized_or_bf16_lora_model(
 
         if float(vram_gb) < 76.0:
             raise RuntimeError(
-                f"4-bit NF4 load failed for {model_id} on {vram_gb:.1f} GB GPU (< 76.0 GB bf16 "
+                f"4-bit NF4 load failed for {model_id} on {vram_gb:.1f} GiB GPU (< 76.0 GiB bf16 "
                 f"fallback threshold): {exc_4bit}"
             ) from exc_4bit
 
@@ -452,17 +736,17 @@ def load_quantized_or_bf16_lora_model(
         fallback_reason = f"{type(exc_4bit).__name__}: {exc_4bit}"
         is_quantized = False
         print(
-            f"[LLM] 4-bit kernel probe failed on {vram_gb:.1f} GB GPU ({fallback_reason}); "
+            f"[LLM] 4-bit kernel probe failed on {vram_gb:.1f} GiB GPU ({fallback_reason}); "
             f"falling back to native bf16 LoRA with max_memory={max_memory}",
             flush=True,
         )
-        base_model = mdl_loader(
+        base_model = _call_model_loader_with_device_map(
+            mdl_loader,
             loader_kind,
             model_id,
             quantization_config=None,
-            device_map="auto",
+            device_map=device_map,
             max_memory=max_memory,
-            trust_remote_code=True,
         )
 
     assert base_model is not None
@@ -499,6 +783,7 @@ def load_quantized_or_bf16_lora_model(
         "loader_kind": loader_kind,
         "precision_mode": precision_mode,
         "fallback_reason": fallback_reason,
+        "device_map": device_map,
         "max_memory": {str(k): v for k, v in max_memory.items()},
         "lora_targets": target_modules,
         "lora_target_count": len(target_modules),
@@ -638,6 +923,155 @@ def _generate_json_extractions(
     return results
 
 
+def _select_lora_optimizer(
+    trainable: Sequence[nn.Parameter],
+    *,
+    lr: float,
+    weight_decay: float = 0.01,
+) -> torch.optim.Optimizer:
+    """Use `PagedAdamW8bit` only when all trainable LoRA parameters reside on CUDA."""
+    params_list = list(trainable)
+    all_cuda = bool(params_list) and all(p.device.type == "cuda" for p in params_list)
+    if all_cuda:
+        try:
+            import bitsandbytes as bnb
+
+            return bnb.optim.PagedAdamW8bit(params_list, lr=lr, weight_decay=weight_decay)
+        except Exception:
+            pass
+    return torch.optim.AdamW(params_list, lr=lr, weight_decay=weight_decay)
+
+
+def _coerce_optional_altitude(
+    raw_val: Any,
+    *,
+    known_flag: Any = True,
+) -> float | None:
+    if known_flag is False or known_flag == 0 and isinstance(known_flag, bool):
+        return None
+    if raw_val is None or pd.isna(raw_val):
+        return None
+    try:
+        alt = float(raw_val)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(alt) or alt < 0.0 or alt > 60000.0:
+        return None
+    return round(alt, 1)
+
+
+def format_faa_target_json(
+    row: Mapping[str, Any],
+    *,
+    prefer_gold: bool = False,
+) -> str:
+    """Serialize target 4-field JSON completion for causal LM SFT on `<= FY24_Q4` Train rows."""
+    has_gold = prefer_gold and (
+        "gold_exceeds_400ft" in row or "gold_is_close_or_evasive" in row
+    )
+    if has_gold:
+        alt_val = _coerce_optional_altitude(
+            row.get("gold_uas_altitude_ft"),
+            known_flag=row.get("gold_altitude_known", True),
+        )
+        exc_raw = row.get("gold_exceeds_400ft", row.get("exceeds_400ft", 0))
+        app_raw = row.get("gold_is_approach_departure", row.get("is_approach_departure", 0))
+        cls_raw = row.get("gold_is_close_or_evasive", row.get("is_close_or_evasive", 0))
+    else:
+        alt_val = _coerce_optional_altitude(
+            row.get("uas_altitude_ft"),
+            known_flag=row.get("altitude_known", True),
+        )
+        exc_raw = row.get("exceeds_400ft", 0)
+        app_raw = row.get("is_approach_departure", 0)
+        cls_raw = row.get("is_close_or_evasive", 0)
+
+    payload = {
+        "uas_altitude_ft": alt_val,
+        "exceeds_400ft": 1 if int(exc_raw or 0) > 0 else 0,
+        "is_approach_departure": 1 if int(app_raw or 0) > 0 else 0,
+        "is_close_or_evasive": 1 if int(cls_raw or 0) > 0 else 0,
+    }
+    return json.dumps(payload, separators=(", ", ": "))
+
+
+def build_causal_json_sft_batch(
+    tokenizer: Any,
+    rendered_prompts: Sequence[str],
+    target_jsons: Sequence[str],
+    *,
+    max_seq_len: int = 512,
+    device: torch.device | str = "cpu",
+) -> dict[str, torch.Tensor]:
+    """Build left-padded causal SFT tensors with `-100` label masking on all pad & prompt tokens."""
+    if len(rendered_prompts) != len(target_jsons):
+        raise ValueError("rendered_prompts and target_jsons must have identical lengths")
+
+    pad_id = int(getattr(tokenizer, "pad_token_id", None) or 0)
+    eos_raw = getattr(tokenizer, "eos_token_id", None)
+    eos_id = int(eos_raw) if eos_raw is not None else None
+
+    seq_ids_list: list[list[int]] = []
+    seq_labels_list: list[list[int]] = []
+    for p_txt, c_txt in zip(rendered_prompts, target_jsons, strict=True):
+        p_ids = [int(t) for t in tokenizer.encode(str(p_txt), add_special_tokens=False)]
+        c_ids = [int(t) for t in tokenizer.encode(str(c_txt), add_special_tokens=False)]
+        if eos_id is not None and (not c_ids or c_ids[-1] != eos_id):
+            c_ids.append(eos_id)
+        if not c_ids:
+            c_ids = [eos_id if eos_id is not None else pad_id]
+        if len(c_ids) >= max_seq_len:
+            c_ids = c_ids[: max_seq_len - 1]
+        max_prompt_tokens = max(1, int(max_seq_len) - len(c_ids))
+        if len(p_ids) > max_prompt_tokens:
+            p_ids = p_ids[-max_prompt_tokens:]
+
+        seq_ids_list.append(p_ids + c_ids)
+        seq_labels_list.append(([-100] * len(p_ids)) + c_ids)
+
+    batch_len = max((len(s) for s in seq_ids_list), default=1)
+    in_rows: list[list[int]] = []
+    mask_rows: list[list[int]] = []
+    lbl_rows: list[list[int]] = []
+    for s_ids, s_lbls in zip(seq_ids_list, seq_labels_list, strict=True):
+        pad_n = batch_len - len(s_ids)
+        in_rows.append(([pad_id] * pad_n) + s_ids)
+        mask_rows.append(([0] * pad_n) + ([1] * len(s_ids)))
+        lbl_rows.append(([-100] * pad_n) + s_lbls)
+
+    dev = torch.device(device)
+    return {
+        "input_ids": torch.tensor(in_rows, dtype=torch.long, device=dev),
+        "attention_mask": torch.tensor(mask_rows, dtype=torch.long, device=dev),
+        "labels": torch.tensor(lbl_rows, dtype=torch.long, device=dev),
+    }
+
+
+def compute_causal_sft_loss(
+    model: Any,
+    batch: Mapping[str, torch.Tensor],
+) -> torch.Tensor:
+    """Compute shifted causal cross-entropy strictly on non-masked (`!= -100`) completion tokens."""
+    input_ids = batch["input_ids"]
+    attention_mask = batch["attention_mask"]
+    labels = batch["labels"]
+    dev_type = "cuda" if input_ids.device.type == "cuda" else "cpu"
+    ctx = (
+        torch.amp.autocast("cuda", dtype=torch.bfloat16)
+        if dev_type == "cuda"
+        else torch.amp.autocast("cpu", enabled=False)
+    )
+    with ctx:
+        out = model(input_ids=input_ids, attention_mask=attention_mask)
+    shift_logits = out.logits[:, :-1, :].contiguous().float()
+    shift_labels = labels[:, 1:].contiguous()
+    return F.cross_entropy(
+        shift_logits.view(-1, shift_logits.size(-1)),
+        shift_labels.view(-1),
+        ignore_index=-100,
+    )
+
+
 def _train_yes_no_qlora_adapter(
     peft_model: Any,
     tokenizer: Any,
@@ -661,14 +1095,7 @@ def _train_yes_no_qlora_adapter(
     pos_w_t = torch.tensor([pos_w_scalar], dtype=torch.float32, device=dev)
 
     trainable = [p for p in peft_model.parameters() if p.requires_grad]
-    try:
-        import bitsandbytes as bnb
-
-        optimizer: torch.optim.Optimizer = bnb.optim.PagedAdamW8bit(
-            trainable, lr=lr, weight_decay=0.01
-        )
-    except Exception:
-        optimizer = torch.optim.AdamW(trainable, lr=lr, weight_decay=0.01)
+    optimizer = _select_lora_optimizer(trainable, lr=lr, weight_decay=0.01)
 
     n_tr = len(rendered_train_prompts)
     n_batches = max(1, math.ceil(n_tr / train_batch_size))
@@ -718,16 +1145,134 @@ def _train_yes_no_qlora_adapter(
 
             if b_i == 1 or b_i % 40 == 0 or b_i == n_batches:
                 vram_cur = (
-                    torch.cuda.max_memory_allocated() / 1e9 if torch.cuda.is_available() else 0.0
+                    cuda_total_memory_gib(torch.cuda.max_memory_allocated())
+                    if torch.cuda.is_available()
+                    else 0.0
                 )
                 print(
                     f"[{tag}] Epoch {ep}/{epochs} batch {b_i}/{n_batches} ({seen}/{n_tr}) "
-                    f"| loss={run_loss / max(seen, 1):.4f} | peak_vram={vram_cur:.2f} GB "
+                    f"| loss={run_loss / max(seen, 1):.4f} | peak_vram={vram_cur:.2f} GiB "
                     f"| {time.perf_counter() - t_ep:.0f}s",
                     flush=True,
                 )
         epoch_losses.append(run_loss / max(seen, 1))
     return epoch_losses
+
+
+def _train_faa_joint_qlora_adapter(
+    peft_model: Any,
+    tokenizer: Any,
+    rendered_yn_prompts: Sequence[str],
+    y_train: np.ndarray,
+    rendered_json_prompts: Sequence[str],
+    target_jsons: Sequence[str],
+    *,
+    yes_id: int,
+    no_id: int,
+    yn_max_seq_len: int,
+    json_max_seq_len: int,
+    epochs: int,
+    train_batch_size: int,
+    grad_accum_steps: int,
+    lr: float,
+    sft_weight: float = 1.0,
+    seed: int,
+    tag: str,
+) -> tuple[list[float], list[float]]:
+    """Interleave FAA `YES`/`NO` conflict BCE with masked causal JSON extraction SFT."""
+    dev = _model_input_device(peft_model)
+    pos_cnt = max(float(np.sum(y_train == 1)), 1.0)
+    neg_cnt = max(float(np.sum(y_train == 0)), 1.0)
+    pos_w_scalar = float(min(30.0, max(1.0, math.sqrt(neg_cnt / pos_cnt))))
+    pos_w_t = torch.tensor([pos_w_scalar], dtype=torch.float32, device=dev)
+
+    trainable = [p for p in peft_model.parameters() if p.requires_grad]
+    optimizer = _select_lora_optimizer(trainable, lr=lr, weight_decay=0.01)
+
+    n_tr = len(rendered_yn_prompts)
+    n_sft = len(rendered_json_prompts)
+    n_batches = max(1, math.ceil(n_tr / train_batch_size))
+    opt_steps = max(1, math.ceil((n_batches * epochs) / grad_accum_steps))
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=opt_steps)
+    rng = np.random.default_rng(seed)
+
+    bce_epoch_losses: list[float] = []
+    sft_epoch_losses: list[float] = []
+    use_ltk = True
+    peft_model.train()
+    for ep in range(1, epochs + 1):
+        t_ep = time.perf_counter()
+        order = rng.permutation(n_tr)
+        sft_order = rng.permutation(n_sft) if n_sft > 0 else np.empty((0,), dtype=int)
+        run_bce = 0.0
+        run_sft = 0.0
+        seen = 0
+        sft_seen = 0
+        optimizer.zero_grad(set_to_none=True)
+        for b_i, st in enumerate(range(0, n_tr, train_batch_size), start=1):
+            idx = order[st : st + train_batch_size]
+            batch_txt = [rendered_yn_prompts[int(i)] for i in idx]
+            enc = tokenizer(
+                batch_txt,
+                return_tensors="pt",
+                padding=True,
+                truncation=True,
+                max_length=yn_max_seq_len,
+            ).to(dev)
+            last_logits, use_ltk = _forward_last_token_logits(
+                peft_model,
+                enc["input_ids"],
+                enc["attention_mask"],
+                use_logits_to_keep=use_ltk,
+            )
+            z = compute_yes_no_log_odds(last_logits, yes_token_id=yes_id, no_token_id=no_id)
+            yt = torch.tensor(y_train[idx], dtype=torch.float32, device=dev)
+            bce_loss = F.binary_cross_entropy_with_logits(z, yt, pos_weight=pos_w_t)
+            (bce_loss / grad_accum_steps).backward()
+
+            bs = len(idx)
+            run_bce += float(bce_loss.detach().cpu().item()) * bs
+            seen += bs
+
+            if n_sft > 0:
+                sft_idx = [
+                    int(sft_order[(st + offset) % n_sft]) for offset in range(bs)
+                ]
+                sft_batch = build_causal_json_sft_batch(
+                    tokenizer,
+                    [rendered_json_prompts[i] for i in sft_idx],
+                    [target_jsons[i] for i in sft_idx],
+                    max_seq_len=json_max_seq_len,
+                    device=dev,
+                )
+                sft_loss = compute_causal_sft_loss(peft_model, sft_batch)
+                if torch.isfinite(sft_loss):
+                    ((float(sft_weight) * sft_loss) / grad_accum_steps).backward()
+                    run_sft += float(sft_loss.detach().cpu().item()) * bs
+                    sft_seen += bs
+
+            if b_i % grad_accum_steps == 0 or b_i == n_batches:
+                torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+                optimizer.step()
+                scheduler.step()
+                optimizer.zero_grad(set_to_none=True)
+
+            if b_i == 1 or b_i % 40 == 0 or b_i == n_batches:
+                vram_cur = (
+                    cuda_total_memory_gib(torch.cuda.max_memory_allocated())
+                    if torch.cuda.is_available()
+                    else 0.0
+                )
+                print(
+                    f"[{tag}] Epoch {ep}/{epochs} batch {b_i}/{n_batches} ({seen}/{n_tr}) "
+                    f"| bce={run_bce / max(seen, 1):.4f} "
+                    f"| json_sft={run_sft / max(sft_seen, 1):.4f} "
+                    f"| peak_vram={vram_cur:.2f} GiB | {time.perf_counter() - t_ep:.0f}s",
+                    flush=True,
+                )
+        bce_epoch_losses.append(run_bce / max(seen, 1))
+        sft_epoch_losses.append(run_sft / max(sft_seen, 1))
+    return bce_epoch_losses, sft_epoch_losses
 
 
 def _fit_temp_and_bias(logits_val: np.ndarray, y_val: np.ndarray) -> tuple[float, float]:
@@ -804,7 +1349,7 @@ def run_qwen4_dual_benchmarks(
     torch.cuda.manual_seed_all(seed)
     torch.cuda.reset_peak_memory_stats()
 
-    vram_gb = float(torch.cuda.get_device_properties(0).total_memory / 1e9)
+    vram_gb = cuda_total_memory_gib(torch.cuda.get_device_properties(0).total_memory)
     gpu_name = str(torch.cuda.get_device_name(0))
 
     tokenizer = AutoTokenizer.from_pretrained(model_id, trust_remote_code=True)
@@ -844,6 +1389,10 @@ def run_qwen4_dual_benchmarks(
     holdout_gold_ids = set(
         faa_gold_df.loc[faa_gold_df["split"].isin(["val", "test"]), "incident_id"].astype(str)
     )
+    gold_tr_df = faa_gold_df.loc[faa_gold_df["split"] == "train"].reset_index(drop=True)
+    train_gold_by_id = {
+        str(r["incident_id"]): r for r in gold_tr_df.to_dict(orient="records")
+    }
     faa_tr_all = faa_incidents_df.loc[
         (faa_incidents_df["split"] == "train")
         & (~faa_incidents_df["incident_id"].astype(str).isin(holdout_gold_ids))
@@ -854,10 +1403,35 @@ def run_qwen4_dual_benchmarks(
     faa_va = faa_incidents_df.loc[faa_incidents_df["split"] == "val"].reset_index(drop=True)
     faa_te = faa_incidents_df.loc[faa_incidents_df["split"] == "test"].reset_index(drop=True)
 
+    faa_tr_records = faa_tr.to_dict(orient="records")
     faa_tr_prompts = [
         format_non_thinking_prompt(tokenizer, build_faa_conflict_yes_no_prompt(r))
-        for r in faa_tr.to_dict(orient="records")
+        for r in faa_tr_records
     ]
+    # Build <= FY24_Q4 Train causal JSON SFT pairs (preferring verified gold_* on train-split gold)
+    faa_tr_json_prompts: list[str] = []
+    faa_tr_json_targets: list[str] = []
+    for r in faa_tr_records:
+        inc_id = str(r.get("incident_id", ""))
+        assert inc_id not in holdout_gold_ids, f"Holdout gold row {inc_id} leaked into FAA train!"
+        src_row = train_gold_by_id.get(inc_id, r)
+        faa_tr_json_prompts.append(
+            format_non_thinking_prompt(tokenizer, build_faa_structured_extraction_prompt(src_row))
+        )
+        faa_tr_json_targets.append(
+            format_faa_target_json(src_row, prefer_gold=(inc_id in train_gold_by_id))
+        )
+    # Upweight the 80 verified train-split gold narratives (4x) while keeping val/test strictly out
+    for g_row in gold_tr_df.to_dict(orient="records"):
+        assert g_row.get("split") == "train"
+        g_prompt = format_non_thinking_prompt(
+            tokenizer, build_faa_structured_extraction_prompt(g_row)
+        )
+        g_target = format_faa_target_json(g_row, prefer_gold=True)
+        for _ in range(4):
+            faa_tr_json_prompts.append(g_prompt)
+            faa_tr_json_targets.append(g_target)
+
     faa_va_prompts = [
         format_non_thinking_prompt(tokenizer, build_faa_conflict_yes_no_prompt(r))
         for r in faa_va.to_dict(orient="records")
@@ -962,19 +1536,23 @@ def run_qwen4_dual_benchmarks(
         if v.requires_grad
     }
 
-    # Fine-tune Adapter Run A: Section 2 FAA Conflict Risk QLoRA (<= FY24_Q4 Train only)
-    faa_losses = _train_yes_no_qlora_adapter(
+    # Fine-tune Adapter Run A: Section 2 FAA Conflict BCE + Structured JSON SFT (<= FY24_Q4 Train)
+    faa_losses, faa_sft_losses = _train_faa_joint_qlora_adapter(
         peft_model,
         tokenizer,
         faa_tr_prompts,
         faa_tr["is_close_or_evasive"].to_numpy(dtype=np.float32),
+        faa_tr_json_prompts,
+        faa_tr_json_targets,
         yes_id=yes_id,
         no_id=no_id,
-        max_seq_len=384,
+        yn_max_seq_len=384,
+        json_max_seq_len=512,
         epochs=epochs,
         train_batch_size=train_batch_size,
         grad_accum_steps=grad_accum_steps,
         lr=lr,
+        sft_weight=1.0,
         seed=seed,
         tag="LLM-FAA-QLoRA",
     )
@@ -1049,7 +1627,7 @@ def run_qwen4_dual_benchmarks(
         batch_size=eval_batch_size,
     )
 
-    peak_vram_gb = float(torch.cuda.max_memory_allocated() / 1e9)
+    peak_vram_gb = cuda_total_memory_gib(torch.cuda.max_memory_allocated())
     del peft_model, init_lora_state
     gc.collect()
     torch.cuda.empty_cache()
@@ -1141,7 +1719,9 @@ def run_qwen4_dual_benchmarks(
         "gpu_vram_gb": round(vram_gb, 2),
         "peak_vram_gb": round(peak_vram_gb, 3),
         "faa_train_rows_used": len(faa_tr),
+        "faa_json_sft_rows_used": len(faa_tr_json_prompts),
         "faa_epoch_losses": faa_losses,
+        "faa_sft_epoch_losses": faa_sft_losses,
         "faa_fy26_holdout_metrics": faa_fy26_metrics,
         "faa_gold_240_zero_shot": gold_zs_sum,
         "faa_gold_240_qlora": gold_ql_sum,
@@ -1164,9 +1744,14 @@ __all__ = [
     "DEFAULT_SMALL_LLM_MODEL",
     "LLM_INT8_SKIP_MODULES",
     "QWEN4_TEXT_LORA_LEAF_NAMES",
+    "build_causal_json_sft_batch",
     "build_max_memory_map",
+    "build_qwen4_priority_device_map",
+    "compute_causal_sft_loss",
     "compute_yes_no_log_odds",
+    "cuda_total_memory_gib",
     "detect_model_loader_kind",
+    "format_faa_target_json",
     "format_non_thinking_prompt",
     "load_quantized_or_bf16_lora_model",
     "require_cuda_and_download_flag",
