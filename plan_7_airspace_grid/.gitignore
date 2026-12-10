@@ -35,6 +35,13 @@ wandb/
 data/raw/*.zip
 data/raw/*.tar.gz
 data/raw/*.tgz
+data/raw/*.parquet
+data/raw/*.gpkg
+data/raw/*.geojson
+data/raw/*.json
+data/raw/*.txt
+data/raw/*.csv
+data/raw/*.part
 data/raw/faa_sightings_xlsx/
 data/raw/trajair_extracted/
 data/interim/*.parquet
