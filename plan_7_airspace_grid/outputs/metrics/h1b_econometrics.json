@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "hypothesis": "H1b",
-  "generated_at_utc": "2026-12-10T09:00:40+00:00",
+  "generated_at_utc": "2026-12-11T14:40:45+00:00",
   "scope_note": "Associational panel count econometrics on KBTP 3D route-grid occupancy and co-occupancy conflict counts with Bartlett Driscoll-Kraay time-clustered SEs; no causal claims.",
   "sample_summary": {
     "valid_panel_rows": 2100120,

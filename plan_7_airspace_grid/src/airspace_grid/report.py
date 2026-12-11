@@ -574,12 +574,15 @@ def collect_report_claims(paths: ProjectPaths) -> ClaimRegistry:
     for pid, ptag in (("P0", "p0"), ("P1", "p1"), ("P2-LGBM", "p2"), ("P2-GPU", "p2gpu")):
         add = r.add if pid != "P2-GPU" else r.try_add
         add(f"h3.{ptag}.slots", "policy", f"[policy_id={pid}]/conflict_slots_60s", "int")
+        add(f"h3.{ptag}.overload", "policy", f"[policy_id={pid}]/overload_cell_windows", "int")
         if pid == "P0":
             continue
         for col, fmt in (
             ("conflict_reduction_pct", "f1"),
             ("mean_detour_overhead_pct", "f1"),
             ("mean_slot_delay_s", "f1"),
+            ("mean_slot_delay_held_s", "f1"),
+            ("max_slot_delay_s", "f0"),
             ("pct_flights_held", "f1"),
             ("pct_flights_rerouted", "f1"),
             ("overload_reduction_pct", "f1"),
@@ -623,6 +626,8 @@ def collect_report_claims(paths: ProjectPaths) -> ClaimRegistry:
             r.add(f"hq.{stag}.{pct}.stress", "hq", f"{base}/conflict_stress_reduction_pct", "f1")
             r.add(f"hq.{stag}.{pct}.curt", "hq", f"{base}/pct_hexagons_gust_curtailed", "f0")
             r.add(f"hq.{stag}.{pct}.gust", "hq", f"{base}/mean_gust_ms", "f1")
+            r.add(f"hq.{stag}.{pct}.dyn_slots", "hq", f"{base}/total_dynamic_split_slots_15m",
+                  "f2")
     # --- GPU (only when the real Step-05 artifacts exist) ----------------------------
     gpu = detect_gpu_results(paths)
     if gpu["has_table2"]:
@@ -996,12 +1001,11 @@ def _build_table1(claims: dict[str, Claim]) -> str:
     )
     return (
         r"""\begin{table}[t]
-\centering\small
+\centering\small\setlength{\tabcolsep}{4pt}
 \caption{FAA narrative extraction benchmark (panel A, manually audited gold rows) and H1a/H1b
 association estimates (panel B; H1a cluster-robust by airport, H1b Driscoll--Kraay;
 $p_{\mathrm{Holm}}$ within each pre-registered confirmatory family; standardized FAA regressors).}
 \label{tab:one}
-\begin{adjustbox}{max width=\textwidth}
 \begin{tabular}{llcccc}
 \toprule
 \multicolumn{6}{l}{\textit{A. FAA narrative extraction (F1 per field; masked pre-outcome text)}}\\
@@ -1012,10 +1016,8 @@ Extractor & Split & $>$400\,ft & Appr./dep. & Close/evasive & Macro-F1 \\
         + r"""
 \bottomrule
 \end{tabular}
-\end{adjustbox}
 
 \vspace{3pt}
-\begin{adjustbox}{max width=\textwidth}
 \begin{tabular}{lcccc}
 \toprule
 \multicolumn{5}{l}{\textit{B. Association estimates (non-causal)}}\\
@@ -1026,7 +1028,6 @@ Model: outcome $\sim$ regressor & Estimate & 95\% CI & $p$ & $p_{\mathrm{Holm}}$
         + r"""
 \bottomrule
 \end{tabular}
-\end{adjustbox}
 \end{table}
 """
     )
@@ -1044,12 +1045,12 @@ def _build_table2(claims: dict[str, Claim]) -> str:
         rows.append(
             f"{label} & <<h2.full.{ftag}.dev>> & <<h2.act.{ftag}.dev>> & "
             f"<<h2.full.{htag}.pr>> [<<h2.full.{htag}.pr_lo>>, <<h2.full.{htag}.pr_hi>>] & "
-            f"<<h2.act.{htag}.pr>> & <<h2.full.{htag}.ece>> & -- " + r"\\"
+            f"<<h2.full.{htag}.ece>> & -- " + r"\\"
         )
     for arm, label in _GPU_ARMS:
         present = [k for k in claims if k.startswith(f"t2.{arm}.")]
         if not present:
-            rows.append(f"{label} & {_pending_cells(6)}" + r" \\")
+            rows.append(f"{label} & {_pending_cells(5)}" + r" \\")
             continue
         pr = (
             f"<<t2.{arm}.pr>> [<<t2.{arm}.pr_lo>>, <<t2.{arm}.pr_hi>>]"
@@ -1058,63 +1059,63 @@ def _build_table2(claims: dict[str, Claim]) -> str:
         )
         rows.append(
             f"{label} & {_cell(claims, f't2.{arm}.dev')} & {_cell(claims, f't2.{arm}.dev_act')} & "
-            f"{pr} & {_cell(claims, f't2.{arm}.pr_act')} & {_cell(claims, f't2.{arm}.ece')} & "
-            f"{_cell(claims, f't2.{arm}.cov')} " + r"\\"
+            f"{pr} & {_cell(claims, f't2.{arm}.ece')} & {_cell(claims, f't2.{arm}.cov')} "
+            + r"\\"
         )
     panel_a = "\n".join(rows)
 
-    def pol_row(label: str, tag: str) -> str:
+    def pol_row(label: str, tag: str, *, any_held: bool = True) -> str:
+        held_delay = f"<<h3.{tag}.mean_slot_delay_held_s>>" if any_held else "--"
         return (
             f"{label} & <<h3.{tag}.slots>> & <<h3.{tag}.conflict_reduction_pct>> "
-            f"[<<h3.{tag}.ci_lo>>, <<h3.{tag}.ci_hi>>] & <<h3.{tag}.mean_detour_overhead_pct>> & "
-            f"<<h3.{tag}.mean_slot_delay_s>> & <<h3.{tag}.pct_flights_held>> & "
-            f"<<h3.{tag}.pct_flights_rerouted>> " + r"\\"
+            f"[<<h3.{tag}.ci_lo>>, <<h3.{tag}.ci_hi>>] & <<h3.{tag}.overload>> & "
+            f"<<h3.{tag}.mean_detour_overhead_pct>> & <<h3.{tag}.mean_slot_delay_s>> & "
+            f"<<h3.{tag}.pct_flights_held>> & {held_delay} " + r"\\"
         )
 
     pol = [
-        r"P0 observed (unmanaged) & <<h3.p0.slots>> & -- & -- & -- & -- & -- \\",
-        pol_row("P1 static LAANC-style template", "p1"),
-        pol_row("P2 predictive dynamic grid (LightGBM)", "p2"),
+        r"P0 unmanaged replay & <<h3.p0.slots>> & -- & <<h3.p0.overload>> & -- & -- & -- & -- \\",
+        pol_row("P1 static template", "p1", any_held=False),
+        pol_row("P2 dynamic (LightGBM)", "p2"),
     ]
     if "h3.p2gpu.slots" in claims and "h3.p2gpu.ci_lo" in claims:
-        pol.append(pol_row("P2 predictive dynamic grid (meta-fused)", "p2gpu"))
+        pol.append(pol_row("P2 dynamic (meta-fused)", "p2gpu"))
     else:
-        pol.append(r"P2 predictive dynamic grid (meta-fused) & " + _pending_cells(6) + r" \\")
+        pol.append(r"P2 dynamic (meta-fused) & " + _pending_cells(7) + r" \\")
     panel_b = "\n".join(pol)
     return (
         r"""\begin{table}[t]
-\centering\small
-\caption{Unified KBTP Test comparison (panel A; next-window flow and conflict hazard; day-block
-bootstrap 95\% CIs) and counterfactual management outcomes (panel B; Test replay with $\tau$ tuned
-on Val). Dev.\ = mean Poisson deviance; Cov.\ = active-corridor coverage of the nominal 80\%
-interval.}
+\centering\small\setlength{\tabcolsep}{4pt}
+\caption{Unified KBTP Test comparison (panel A; day-block bootstrap 95\% CIs) and simulated
+management outcomes (panel B; replay of the same Test tracks, $\tau$ tuned on Val). Every deviance
+row uses the same scorer and prediction floor. Dev.\ = mean Poisson deviance; Cov.\ =
+active-corridor coverage of the nominal 80\% interval. Co-occ.\ = 60-second slots with two or more
+aircraft in one voxel; Overload = 15-minute cell-windows above the cell's static capacity; Delay
+is averaged over all flights or over held flights only.}
 \label{tab:two}
-\begin{adjustbox}{max width=\textwidth}
-\begin{tabular}{lcccccc}
+\begin{tabular}{lccccc}
 \toprule
-\multicolumn{7}{l}{\textit{A. H2 forecasting (full grid vs.\ active corridor)}}\\
-Model & Dev.\ full & Dev.\ active & PR-AUC full [95\% CI] & PR-AUC active & ECE & Cov. \\
+\multicolumn{6}{l}{\textit{A. H2 forecasting (full grid unless stated)}}\\
+Model & Dev.\ full & Dev.\ active & PR-AUC [95\% CI] & ECE & Cov. \\
 \midrule
 """
         + panel_a
         + r"""
 \bottomrule
 \end{tabular}
-\end{adjustbox}
 
 \vspace{3pt}
-\begin{adjustbox}{max width=\textwidth}
-\begin{tabular}{lcccccc}
+\begin{tabular}{lccccccc}
 \toprule
-\multicolumn{7}{l}{\textit{B. H3 counterfactual management (Test flights)}}\\
-Policy & Conflict slots & Reduction \% [95\% CI] & Detour \% & Delay (s) & Held \% & Rerouted \% \\
+\multicolumn{8}{l}{\textit{B. H3 simulated management (Test replay)}}\\
+ & Co-occ. & Reduction \% & Overload & Detour & Delay, all & Held & Delay, held \\
+Policy & slots & [95\% CI] & windows & \% & flights (s) & \% & flights (s) \\
 \midrule
 """
         + panel_b
         + r"""
 \bottomrule
 \end{tabular}
-\end{adjustbox}
 \end{table}
 """
     )
@@ -1132,26 +1133,37 @@ def _gpu_results_paragraph(claims: dict[str, Claim]) -> str:
     parts: list[str] = []
     if "t2.stgat_10m.dev" in claims:
         txt = (
-            r"The 10M-parameter ST-GATv2 reached a full-grid deviance of <<t2.stgat_10m.dev>> "
-            r"(LightGBM <<h2.full.lgbm.dev>>"
+            r"The 10M-parameter ST-GATv2 gave the best flow point forecasts, with a full-grid "
+            r"deviance of <<t2.stgat_10m.dev>> (LightGBM <<h2.full.lgbm.dev>>"
         )
         if "t2.stgat_10m.dm_flow" in claims:
             txt += r"; HLN-DM $p_{\mathrm{Holm}}$=<<t2.stgat_10m.dm_flow>>"
         txt += ")"
         if "t2.stgat_10m.cov" in claims:
-            txt += r" with empirical coverage <<t2.stgat_10m.cov>> of its nominal 80\% interval"
+            txt += (
+                r", but its nominal 80\% interval covered only <<t2.stgat_10m.cov>> of "
+                r"active-corridor observations, i.e.\ it is severely under-covered"
+            )
+            if "t2.chronos_2.cov" in claims:
+                txt += r" (zero-shot Chronos-2: <<t2.chronos_2.cov>>)"
         parts.append(txt + ".")
     if "t2.chronos_2.dev" in claims:
-        parts.append(r"Zero-shot Chronos-2 scored <<t2.chronos_2.dev>>.")
+        parts.append(r"Chronos-2 point forecasts were weaker (deviance <<t2.chronos_2.dev>>).")
     if "t2.llm_qlora.pr" in claims:
         txt = r"Adding QLoRA \llmshort{} conflict scores gave a PR-AUC of <<t2.llm_qlora.pr>>"
         if "t2.llm_zero_shot.pr" in claims:
             txt += r" (zero-shot <<t2.llm_zero_shot.pr>>)"
         parts.append(txt + ".")
     if "t2.val_oof_meta_fusion.pr" in claims:
-        txt = r"The Val OOF meta-fusion reached a PR-AUC of <<t2.val_oof_meta_fusion.pr>>"
+        txt = (
+            r"The Val OOF meta-fusion had the highest PR-AUC point estimate "
+            r"(<<t2.val_oof_meta_fusion.pr>>)"
+        )
         if "t2.val_oof_meta_fusion.dm_haz" in claims:
-            txt += r" (Brier HLN-DM $p_{\mathrm{Holm}}$=<<t2.val_oof_meta_fusion.dm_haz>>)"
+            txt += (
+                r", but its Brier-score gain over LightGBM was not significant (HLN-DM "
+                r"$p_{\mathrm{Holm}}$=<<t2.val_oof_meta_fusion.dm_haz>>)"
+            )
         parts.append(txt + ".")
     return " ".join(parts)
 
@@ -1174,21 +1186,18 @@ def _gpu_nlp_sentence(claims: dict[str, Claim]) -> str:
 
 def _h2_discussion_sentence(claims: dict[str, Claim]) -> str:
     if "t2.val_oof_meta_fusion.pr" in claims:
-        parts = [
-            r"LightGBM improves flow deviance over the GLM, while the Val OOF meta-fusion arm "
-            r"reaches a Test PR-AUC of <<t2.val_oof_meta_fusion.pr>>"
-        ]
-        if "t2.stgat_10m.dev" in claims:
-            parts.append(r"(10M ST-GATv2 deviance <<t2.stgat_10m.dev>>)")
+        txt = (
+            r"Point and interval forecasts disagree. The 10M ST-GATv2 is the most accurate flow "
+            r"point forecaster, yet its intervals are far too narrow, and the meta-fusion's top "
+            r"PR-AUC (<<t2.val_oof_meta_fusion.pr>>) is not a significant improvement"
+        )
         if "t2.val_oof_meta_fusion.dm_haz" in claims:
-            parts.append(
-                r"with Brier HLN-DM $p_{\mathrm{Holm}}$=<<t2.val_oof_meta_fusion.dm_haz>> "
-                r"against LightGBM"
-            )
+            txt += r" ($p_{\mathrm{Holm}}$=<<t2.val_oof_meta_fusion.dm_haz>>)"
         return (
-            " ".join(parts)
-            + r". Rare conflicts still recur in a few low-altitude voxels, so gains from "
-            r"deep-learning and LLM fusion are judged strictly by held-out Test evidence."
+            txt
+            + r". We therefore do not claim that deep-learning or LLM arms improve conflict "
+            r"prediction; rare conflicts recur in a few low-altitude voxels that a cell prior "
+            r"already ranks well."
         )
     return (
         r"LightGBM improves flow deviance, while the GLM matches it on conflict PR-AUC. "
@@ -1203,10 +1212,10 @@ def _h2_discussion_sentence(claims: dict[str, Claim]) -> str:
 def _h3_gpu_sentence(claims: dict[str, Claim]) -> str:
     if "h3.p2gpu.conflict_reduction_pct" in claims and "h3.p2gpu.ci_lo" in claims:
         return (
-            r" Using meta-fused forecasts, P2-GPU achieved a <<h3.p2gpu.conflict_reduction_pct>>\% "
-            r"reduction [<<h3.p2gpu.ci_lo>>, <<h3.p2gpu.ci_hi>>] at "
-            r"<<h3.p2gpu.mean_detour_overhead_pct>>\% detour and "
-            r"<<h3.p2gpu.mean_slot_delay_s>>\,s delay."
+            r" With meta-fused forecasts, P2-GPU removed <<h3.p2gpu.conflict_reduction_pct>>\% "
+            r"[<<h3.p2gpu.ci_lo>>, <<h3.p2gpu.ci_hi>>] of simulated co-occupancy slots at "
+            r"<<h3.p2gpu.mean_detour_overhead_pct>>\% detour, with <<h3.p2gpu.overload>> "
+            r"overloaded cell-windows."
         )
     return ""
 
@@ -1266,7 +1275,7 @@ _COVER = r"""
 \vspace*{1.2cm}
 {\large CS482 Data Science --- Group Project Final Report\par}
 \vspace{0.6cm}
-{\large Group 6\par}
+{\large Group 7\par}
 \vspace{0.7cm}
 {\LARGE\bfseries Predicting and Managing Low-Altitude Airspace Route Grids:\\
 FAA LAANC Ceiling Cliffs, TrajAir 3D Traffic, and Insights for the
@@ -1332,8 +1341,8 @@ crosswind, gust excess and neighbour inflow are associated with higher route-gri
 co-occupancy conflicts (null or sign-reversed findings reported as observed). \textbf{H2}:
 machine-learning, graph and language models beat persistence and panel GLM baselines on
 chronologically held-out days. \textbf{H3}: forecast-triggered dynamic grid management (P2)
-outperforms an unmanaged replay (P0) and a static template (P1). All estimates are associations or
-counterfactual simulations; we make no causal claims.
+cuts simulated co-occupancy versus an unmanaged replay (P0) and a static template (P1). All
+estimates are associations or counterfactual simulations; we make no causal claims.
 
 \section{Data Collection and Preparation}
 \textbf{Static airspace.} We downloaded all FAA UAS Facility Map cells (<<faa.airports>> airports,
@@ -1476,32 +1485,38 @@ traffic-coupling part of H1b, neighbour inflow was positively associated with fl
 <<h1b.neigh_irr>>), and conflicts concentrated in the lowest band (bands from 350\,m upward had
 conflict IRR <<h1b.upper_irr>>).
 \textbf{H2 (forecasting):} [[H2_DISCUSSION]]
-\textbf{H3 is supported in simulation.} P2-LGBM removed
-<<h3.p2.conflict_reduction_pct>>\% of conflict slots (95\% CI
-[<<h3.p2.ci_lo>>, <<h3.p2.ci_hi>>] over <<h3.boot_days>> active days) versus
+\textbf{H3 is supported for simulated co-occupancy, with trade-offs.} In a replay of the same
+historical tracks (one airport, <<h3.boot_days>> active Test days), P2-LGBM removed
+<<h3.p2.conflict_reduction_pct>>\% of simulated co-occupancy slots (95\% CI
+[<<h3.p2.ci_lo>>, <<h3.p2.ci_hi>>]) versus
 <<h3.p1.conflict_reduction_pct>>\% [<<h3.p1.ci_lo>>, <<h3.p1.ci_hi>>] for P1, at a similar mean
-detour (<<h3.p2.mean_detour_overhead_pct>>\% vs.\ <<h3.p1.mean_detour_overhead_pct>>\%) plus a
-mean entry delay of <<h3.p2.mean_slot_delay_s>>\,s with <<h3.p2.pct_flights_held>>\% of flights
-held (Table~\ref{tab:two}, Figure~\ref{fig:one}c).[[H3_GPU_SUMMARY]]
-\textbf{Insights for Hengqin--Macao.} Of <<hq.tier1>> authorizable 3D cells, the cross-border
-corridor (<<hq.zone.corr>> hexagons) benefits most from splitting traffic into two vertical
-layers: in the winter-monsoon p90 scenario, simulated capacity rose by <<hq.win.p90.gain>>\% and
-conflict stress fell by <<hq.win.p90.stress>>\%, but at summer-typhoon p99 gusts
-<<hq.sum.p99.curt>>\% of corridor hexagons would have to be curtailed. A practical design is
-therefore two-tier: static caps in the <<hq.zone.vmmc>> VMMC-controlled hexagons, and
-forecast-triggered layered corridors elsewhere that are suspended under extreme gusts.
-\textbf{Implications for regulators.} Taken together, the results suggest that static ceiling
-maps are a reasonable baseline for where drones may fly, but they say little about when
-conflicts arise; that information sits in short-horizon traffic recurrence, which even simple
-calibrated forecasts can exploit. A route-grid authority could therefore keep LAANC-style static
-caps as the safety floor and add a forecast layer that holds or reroutes only the flights entering
-cells with elevated predicted risk, publishing the threshold and its detour and delay budgets so
-that operators can audit the trade-off.
+detour (<<h3.p2.mean_detour_overhead_pct>>\% vs.\ <<h3.p1.mean_detour_overhead_pct>>\%). The gain
+is not free: P2-LGBM left <<h3.p2.overload>> overloaded cell-windows against <<h3.p1.overload>>
+under P1 (P0: <<h3.p0.overload>>), and while the mean delay over all flights was
+<<h3.p2.mean_slot_delay_s>>\,s, the <<h3.p2.pct_flights_held>>\% of flights that were held waited
+<<h3.p2.mean_slot_delay_held_s>>\,s on average (maximum <<h3.p2.max_slot_delay_s>>\,s;
+Table~\ref{tab:two}, Figure~\ref{fig:one}c).[[H3_GPU_SUMMARY]]
+\textbf{Insights for Hengqin--Macao.} Of the <<hq.tier1>> 3D cells that pass this study's spatial
+screening, the cross-border corridor (<<hq.zone.corr>> hexagons) gains most from splitting traffic
+into two vertical layers: in the winter-monsoon p90 scenario, simulated capacity rose by
+<<hq.win.p90.gain>>\% and conflict stress fell by <<hq.win.p90.stress>>\%. At summer-typhoon p99
+gusts, all (<<hq.sum.p99.curt>>\%) corridor hexagons trigger the model's curtailment condition,
+although the split corridor still retains <<hq.sum.p99.dyn_slots>> simulated slots per 15 minutes.
+The simulation thus supports a two-tier design: static caps in the <<hq.zone.vmmc>>
+VMMC-controlled hexagons and forecast-triggered layered corridors elsewhere. Suspending corridors
+under extreme gusts is a policy option that needs local validation, not a simulation result.
+\textbf{Implications for regulators.} Static ceiling maps are a reasonable baseline for where
+drones may fly but say little about when conflicts arise; that information sits in short-horizon
+traffic recurrence. A route-grid authority could keep LAANC-style caps as the safety floor and
+trial a forecast layer that holds or reroutes only flights entering high-risk cells, publishing
+the threshold and its detour, delay and overload budgets so that operators can audit the
+trade-off.
 \textbf{Limitations.} Evidence comes from one general-aviation airport and <<h2.act.days>> active
-Test days; Hengqin--Macao Open-Meteo winds are coarse synoptic reanalysis, FAA sightings are
-voluntary reports, and the Hengqin--Macao transfer is a parametric stress test rather than
-validation on local flight logs. Future work should use local anemometers and drone-operator logs
-and test P2 in shadow mode.
+Test days; the management gains are counts of same-voxel co-occupancy in a replay of historical
+tracks, not observed safety outcomes. Hengqin--Macao Open-Meteo winds are coarse synoptic
+reanalysis, FAA sightings are voluntary reports, and the Hengqin--Macao transfer is a parametric
+stress test rather than validation on local flight logs. Future work should use local
+anemometers and drone-operator logs and test P2 in shadow mode.
 \markmainend
 %% END-MAIN
 """
@@ -1533,7 +1548,7 @@ Val OOF probability calibration, Train-background TreeSHAP and HLN-DM tests, cou
 P0/P1/P2 3D A$^*$ rerouting and slot-holding Pareto engine, Hengqin--Macao H3 two-tier
 monsoon stress test, Figure~\ref{fig:two} and manuscript review.
 \end{itemize}
-All three Group 6 members reviewed and verified the code, empirical outputs and final manuscript.
+All three Group 7 members reviewed and verified the code, empirical outputs and final manuscript.
 
 \section*{AI Usage Declaration}
 \textbf{Tools and purposes.} The Antigravity coding agent (Google Gemini) was used for code

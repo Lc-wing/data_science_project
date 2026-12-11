@@ -20,6 +20,7 @@ from airspace_grid.analysis.layer2_lgbm_shap import (
 )
 from airspace_grid.config import RANDOM_SEED
 from airspace_grid.evaluation import (
+    POISSON_MU_FLOOR,
     hln_dm_test,
     holm_adjust,
     poisson_deviance,
@@ -665,7 +666,7 @@ def evaluate_gpu_ablation_and_table2(
         rec: dict[str, Any] = {"arm_id": arm_id, "model_label": label}
 
         if f_col is not None and f_col in df.columns:
-            f_pred = np.maximum(df[f_col].to_numpy(dtype=np.float64), 1e-6)
+            f_pred = np.maximum(df[f_col].to_numpy(dtype=np.float64), POISSON_MU_FLOOR)
             dev_arr = poisson_deviance_losses(y_flow, f_pred)
             sq_arr = (y_flow - f_pred) ** 2
             dev_full = poisson_deviance(y_flow, f_pred)

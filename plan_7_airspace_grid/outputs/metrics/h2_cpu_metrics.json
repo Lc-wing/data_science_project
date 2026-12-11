@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "hypothesis": "H2_CPU",
-  "generated_at_utc": "2026-12-10T09:05:25+00:00",
+  "generated_at_utc": "2026-12-11T14:45:33+00:00",
   "scope_note": "Out-of-sample short-horizon (15-min t+1) 3D route-grid occupancy and proximity conflict forecasting on KBTP Test Days 95-111; models trained strictly on Train Days 1-77 and probability-calibrated strictly via 4-block chronological OOF inside Val Days 78-94.",
   "split_rows": {
     "train_valid_rows": 1456840,
@@ -73,10 +73,10 @@
       "mean_y_flow": 0.05896965551548315,
       "y_flow": {
         "persistence": {
-          "poisson_deviance": 1.2853970096047387,
+          "poisson_deviance": 0.8642825699099689,
           "poisson_deviance_ci95": [
-            0.8310776748401917,
-            1.7289832754061654
+            0.5593495447153004,
+            1.1631912838410492
           ],
           "rmse": 0.3214205272364215,
           "rmse_ci95": [
@@ -239,10 +239,10 @@
       "mean_y_flow": 0.2826144482667372,
       "y_flow": {
         "persistence": {
-          "poisson_deviance": 4.309134321507313,
+          "poisson_deviance": 2.981493359633651,
           "poisson_deviance_ci95": [
-            3.8489932116135486,
-            4.68146371165611
+            2.669277102716257,
+            3.232615185025321
           ],
           "rmse": 0.7436228496327825,
           "rmse_ci95": [
@@ -403,14 +403,14 @@
       "comparison_id": "full_grid:y_flow:lgbm_vs_persistence_poisson_deviance",
       "scope": "full_grid",
       "loss": "poisson_deviance",
-      "mean_loss_diff": -1.0780174366905082,
-      "dm_stat": -20.24862604193896,
-      "hln_stat": -20.237795002896053,
-      "p_value": 8.477091844058063e-76,
+      "mean_loss_diff": -0.6569029969957382,
+      "dm_stat": -20.006559990398866,
+      "hln_stat": -19.99585843307239,
+      "p_value": 2.5502833899975524e-74,
       "df": 934,
       "n_periods": 935,
       "h": 1,
-      "p_holm": 6.78167347524645e-75,
+      "p_holm": 2.040226711998042e-73,
       "significant_holm_05": true
     },
     {
@@ -459,14 +459,14 @@
       "comparison_id": "active_corridor:y_flow:lgbm_vs_persistence_poisson_deviance",
       "scope": "active_corridor",
       "loss": "poisson_deviance",
-      "mean_loss_diff": -3.808228966260309,
-      "dm_stat": -19.887074514074783,
-      "hln_stat": -19.86865202330823,
-      "p_value": 2.547740781592217e-66,
+      "mean_loss_diff": -2.4196123272922825,
+      "dm_stat": -19.87916330755494,
+      "hln_stat": -19.860748145374046,
+      "p_value": 2.790108345885577e-66,
       "df": 539,
       "n_periods": 540,
       "h": 1,
-      "p_holm": 1.783418547114552e-65,
+      "p_holm": 1.953075842119904e-65,
       "significant_holm_05": true
     },
     {

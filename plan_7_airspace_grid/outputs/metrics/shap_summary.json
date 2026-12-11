@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-10T09:05:25+00:00",
+  "generated_at_utc": "2026-12-11T14:45:33+00:00",
   "interpretation_boundary": "TreeSHAP values measure predictive feature attribution inside the fitted Global LightGBM ensembles relative to the 512-row Train-only background distribution; strictly associational model-behavior summary (zero causal claims).",
   "y_flow_lgbm_poisson": {
     "background_split": "train",

@@ -993,6 +993,7 @@ def _compute_schedule_metrics_from_rows(
         "fleet_detour_overhead_pct": round(fleet_detour_pct, 4),
         "total_dist_km": round(tot_real_km, 4),
         "mean_slot_delay_s": round(mean_delay_s, 4),
+        "mean_slot_delay_held_s": round(sum_delay_s / float(n_held), 4) if n_held else 0.0,
         "max_slot_delay_s": round(max_delay_s, 4),
         "pct_flights_held": round(pct_held, 4),
         "pct_flights_rerouted": round(pct_rerouted, 4),

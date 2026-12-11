@@ -16,7 +16,7 @@ os.environ.setdefault("MKL_NUM_THREADS", "1")
 
 PROJECT_ROOT: Path = Path(__file__).resolve().parents[2]
 RANDOM_SEED: int = 42
-REPORT_PDF_NAME: str = "CS482_Group6_LowAltitudeAirspaceGrid.pdf"
+REPORT_PDF_NAME: str = "CS482_Group7_LowAltitudeAirspaceGrid.pdf"
 
 # Layer 2: KBTP (Pittsburgh-Butler Regional Airport) runway-aligned metric origin
 # Tuple layout: (lat_deg, lon_deg, elev_m) and Runway 08/26 true heading (deg)

@@ -74,7 +74,7 @@ def _write_synthetic_gpu_outputs(paths: ProjectPaths) -> None:
     (paths.metrics_dir / "gpu_run_metadata.json").write_text(json.dumps(meta), encoding="utf-8")
 
     arms = [
-        ("persistence", "Persistence Baseline", 1.2854, 0.0970, np.nan),
+        ("persistence", "Persistence Baseline", 0.8643, 0.0970, np.nan),
         ("panel_glm", "3D Panel GLM (FE)", 0.2139, 0.1388, np.nan),
         ("global_lightgbm", "Calibrated Global LightGBM", 0.2074, 0.1334, np.nan),
         ("stgat_1m", "3D ST-GATv2 (1M, 5-seed)", 0.2111, 0.1201, np.nan),
@@ -251,7 +251,7 @@ def test_cpu_preview_is_watermarked_and_marks_gpu_rows_pending(cpu_preview_build
 def test_cover_back_matter_and_explicit_test_day_disclosure(cpu_preview_build: dict) -> None:
     tex = Path(cpu_preview_build["tex_path"]).read_text(encoding="utf-8")
     for token in (
-        "Group 6",
+        "Group 7",
         "Changshuo Li",
         "1240000787",
         "Mingyang Wu",
@@ -486,7 +486,7 @@ def test_gate4_passes_with_real_student_names_replacing_placeholders(
     paths = cpu_preview_build["paths"]
     orig_tex = Path(cpu_preview_build["tex_path"]).read_text(encoding="utf-8")
     real_tex = (
-        orig_tex.replace("Group 6", "Group 9")
+        orig_tex.replace("Group 7", "Group 9")
         .replace("Changshuo Li", "Alice Chan")
         .replace("1240000787", "20231001")
         .replace("Mingyang Wu", "Bob Li")
@@ -570,7 +570,7 @@ def test_committed_pass2_final_report_passes_all_nine_gates() -> None:
     """Verify the built Pass-2 submission PDF/TeX/audit exist and pass all 9 gates cleanly."""
     from airspace_grid.report import GPU_PENDING_TEXT
 
-    assert REPORT_PDF_NAME == "CS482_Group6_LowAltitudeAirspaceGrid.pdf"
+    assert REPORT_PDF_NAME == "CS482_Group7_LowAltitudeAirspaceGrid.pdf"
     pdf_path = REAL_ROOT / "report" / REPORT_PDF_NAME
     audit_path = REAL_ROOT / "report" / "report_audit.md"
     tex_path = REAL_ROOT / "report" / "report.tex"
@@ -587,7 +587,7 @@ def test_committed_pass2_final_report_passes_all_nine_gates() -> None:
     assert GPU_PENDING_TEXT not in tex_txt
     assert "/root/autodl-tmp" not in tex_txt
     for token in (
-        "Group 6",
+        "Group 7",
         "Changshuo Li",
         "1240000787",
         "Mingyang Wu",
@@ -598,5 +598,37 @@ def test_committed_pass2_final_report_passes_all_nine_gates() -> None:
         assert token in tex_txt
     assert "XXXXXXX" not in tex_txt
     assert "Group [X]" not in tex_txt
+    assert not (REAL_ROOT / "report" / "CS482_Group6_LowAltitudeAirspaceGrid.pdf").exists()
+
+
+def test_cpu_benchmark_and_gpu_table_share_one_deviance_floor() -> None:
+    """Review fix: persistence predicts zero flow, so its deviance depends on the prediction floor.
+
+    The CPU benchmark (h2_forecast_benchmark.csv) and the GPU ablation table must score it with
+    the same floor, otherwise Table 2 mixes two conventions in one model comparison.
+    """
+    import numpy as np
+
+    from airspace_grid.evaluation import POISSON_MU_FLOOR, poisson_deviance
+
+    assert POISSON_MU_FLOOR == 1e-6
+    y = np.array([0.0, 1.0, 2.0])
+    zero_fc = np.zeros(3)
+    assert poisson_deviance(y, zero_fc) == pytest.approx(
+        poisson_deviance(y, np.maximum(zero_fc, POISSON_MU_FLOOR))
+    )
+
+    bench = pd.read_csv(REAL_ROOT / "outputs" / "tables" / "h2_forecast_benchmark.csv")
+    t2 = pd.read_csv(REAL_ROOT / "outputs" / "tables" / "table2_gpu_ablation.csv")
+    t2_pers = t2.loc[t2["arm_id"] == "persistence"].iloc[0]
+    for scope, col in (("full_grid", "poisson_deviance_full"),
+                       ("active_corridor", "poisson_deviance_active")):
+        cpu = bench.loc[
+            (bench["scope"] == scope)
+            & (bench["target"] == "y_flow")
+            & (bench["model"] == "persistence"),
+            "poisson_deviance",
+        ].iloc[0]
+        assert cpu == pytest.approx(float(t2_pers[col]), abs=5e-4)
 
 
