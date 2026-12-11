@@ -1,0 +1,23 @@
+{
+  "model_id": "amazon/chronos-2",
+  "pipeline_kind": "chronos2",
+  "val_active_rows": 47088,
+  "test_active_rows": 49127,
+  "test_metrics_full": {
+    "poisson_deviance": 0.34769670225351623,
+    "rmse": 0.2900243411576999,
+    "mae": 0.07153567017786326,
+    "nominal_80_coverage": 0.9638104713344111,
+    "mean_interval_width_80": 0.18097476981890526
+  },
+  "test_metrics_active_corridor": {
+    "poisson_deviance": 1.5002239448376948,
+    "rmse": 0.6563889759803345,
+    "mae": 0.29336208574364947,
+    "nominal_80_coverage": 0.8579803366784049,
+    "mean_interval_width_80": 1.1848621931840473
+  },
+  "test_nominal_80_coverage_full": 0.9638104713344111,
+  "test_nominal_80_coverage_active": 0.8579803366784049,
+  "elapsed_sec": 159.28
+}

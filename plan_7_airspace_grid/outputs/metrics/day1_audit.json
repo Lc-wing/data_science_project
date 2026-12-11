@@ -1,0 +1,202 @@
+{
+  "generated_at_utc": "2026-12-10T05:13:24+00:00",
+  "all_checks_passed": true,
+  "checks": {
+    "uasfm_non_empty": true,
+    "uasfm_geometries_and_ceilings_valid": true,
+    "faa_sightings_non_empty": true,
+    "faa_sightings_fy22q2_fy23q3_gap_recorded": true,
+    "trajair_days_and_weather_verified": true,
+    "hengqin_macao_weather_complete": true,
+    "hengqin_macao_spatial_layers_valid": true
+  },
+  "faa_uasfm": {
+    "source_url": "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/FAA_UAS_FacilityMap_Data/FeatureServer/0/query",
+    "total_airports": 925,
+    "total_nationwide_cells": 380999,
+    "hub_polygon_count": 3781,
+    "pittsburgh_pit_cells": 872,
+    "pittsburgh_agc_cells": 317,
+    "pittsburgh_combined_cells": 1189,
+    "requested_hub_airports": [
+      "PIT",
+      "AGC",
+      "MIA",
+      "SAN",
+      "JFK",
+      "SFO",
+      "BOS"
+    ],
+    "present_hub_airports": [
+      "PIT",
+      "AGC",
+      "MIA",
+      "SAN",
+      "SFO",
+      "BOS"
+    ],
+    "missing_from_laanc_uasfm": [
+      "JFK"
+    ],
+    "missing_hub_note": "FAA official UASFM FeatureServer does not publish a standalone APT1_FAAID='JFK' grid; New York Class B cells covering KJFK are governed under APT1_FAAID='LGA' with manual DroneZone surface cells (APT1_LAANC=0).",
+    "mean_ceiling_cliff_index_ft": 26.614281387872506,
+    "max_ceiling_cliff_index_ft": 64.23841059602648,
+    "valid_geometry_share": 1.0,
+    "wgs84_bounds": [
+      -122.500016,
+      25.700004,
+      -70.808339,
+      42.491674
+    ],
+    "wgs84_bounds_valid": true,
+    "ceiling_domain_0_to_400_valid": true
+  },
+  "faa_sightings": {
+    "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+    "xlsx_file_count": 22,
+    "normalized_row_count": 10405,
+    "present_quarters": [
+      "FY20_Q1",
+      "FY20_Q2",
+      "FY20_Q3",
+      "FY20_Q4",
+      "FY21_Q1",
+      "FY21_Q2",
+      "FY21_Q3",
+      "FY21_Q4",
+      "FY22_Q1",
+      "FY23_Q4",
+      "FY24_Q1",
+      "FY24_Q2",
+      "FY24_Q3",
+      "FY24_Q4",
+      "FY25_Q1",
+      "FY25_Q2",
+      "FY25_Q3",
+      "FY25_Q4",
+      "FY26_Q1",
+      "FY26_Q2",
+      "FY26_Q3",
+      "FY26_Q4"
+    ],
+    "present_quarter_count": 22,
+    "missing_quarters": [
+      "FY22_Q2",
+      "FY22_Q3",
+      "FY22_Q4",
+      "FY23_Q1",
+      "FY23_Q2",
+      "FY23_Q3"
+    ],
+    "missing_quarter_count": 6,
+    "publication_gap_span": "FY22_Q2..FY23_Q3",
+    "gap_handling": "official_faa_unreleased_quarters_recorded_unimputed",
+    "earliest_event_date": "2019-10-01",
+    "latest_event_date": "2026-09-30",
+    "event_date_non_null_rate": 1.0,
+    "summary_non_null_rate": 1.0
+  },
+  "trajair": {
+    "figshare_article_id": 14866251,
+    "kbtp_origin_lat_lon_elev_m": [
+      40.7766,
+      -79.9508,
+      380.4
+    ],
+    "kbtp_runway_heading_deg": 79.0,
+    "adsb_day_count": 111,
+    "first_adsb_day_folder": "09-12-20_adsb",
+    "last_adsb_day_folder": "04-27-21_adsb",
+    "raw_adsb_csv_count": 111,
+    "processed_txt_count": 3088,
+    "sample_adsb_header": [
+      "ID",
+      "Time",
+      "Date",
+      "Altitude",
+      "Speed",
+      "Heading",
+      "Lat",
+      "Lon",
+      "Age",
+      "Range",
+      "Bearing",
+      "Tail",
+      "Metar"
+    ],
+    "sample_adsb_timestamp": "09/12/2020 16:23:09.717 UTC",
+    "has_utc_calendar_timestamps": true,
+    "has_weather_csv": true,
+    "weather_csv_rows": 68386,
+    "weather_columns": [
+      "station",
+      "valid",
+      "tmpf",
+      "dwpf",
+      "relh",
+      "drct",
+      "sknt",
+      "p01i",
+      "alti",
+      "mslp",
+      "vsby",
+      "gust",
+      "skyc1",
+      "skyc2",
+      "skyc3",
+      "skyc4",
+      "skyl1",
+      "skyl2",
+      "skyl3",
+      "skyl4",
+      "wxcodes",
+      "ice_accretion_1hr",
+      "ice_accretion_3hr",
+      "ice_accretion_6hr",
+      "peak_wind_gust",
+      "peak_wind_drct",
+      "peak_wind_time",
+      "feel",
+      "metar"
+    ]
+  },
+  "hengqin_macao": {
+    "weather_source_url": "https://archive-api.open-meteo.com/v1/archive",
+    "study_bbox_lon_lat": [
+      113.49,
+      22.09,
+      113.6,
+      22.22
+    ],
+    "stations": [
+      "HENGQIN_PORT",
+      "VMMC"
+    ],
+    "hours_per_station": {
+      "HENGQIN_PORT": 17544,
+      "VMMC": 17544
+    },
+    "total_weather_rows": 35088,
+    "weather_missing_values_by_var": {
+      "wind_speed_10m": 0,
+      "wind_speed_100m": 0,
+      "wind_direction_100m": 0,
+      "wind_gusts_10m": 0,
+      "precipitation": 0
+    },
+    "weather_total_missing_values": 0,
+    "building_footprint_count": 13397,
+    "buildings_with_explicit_height_count": 7657,
+    "max_building_height_m": 339.0,
+    "boundary_feature_count": 95,
+    "aerodrome_protection_zone_count": 117,
+    "canonical_aerodrome_codes": [
+      "MACAU_OUTER_HARBOUR_HELIPORT",
+      "VMMC_APPROACH_SURFACE",
+      "VMMC_RWY_16_34"
+    ],
+    "osm_aeroway_feature_count": 114,
+    "corridor_poi_count": 89,
+    "all_spatial_geometries_valid": true
+  }
+}

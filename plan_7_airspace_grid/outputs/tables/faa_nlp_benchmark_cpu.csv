@@ -1,0 +1,5 @@
+model,split_scope,n_rows,exceeds_400ft_precision,exceeds_400ft_recall,exceeds_400ft_f1,is_approach_departure_precision,is_approach_departure_recall,is_approach_departure_f1,is_close_or_evasive_precision,is_close_or_evasive_recall,is_close_or_evasive_f1,macro_f1_3task,uas_altitude_mae_ft,uas_altitude_exact_match,uas_altitude_known_exact_match,uas_altitude_within_50ft_known,uas_altitude_coverage,masked_text_leak_count
+deterministic_regex_parser,all_240,240,1.0,1.0,1.0,0.8076923076923077,0.7,0.75,1.0,0.9489795918367347,0.9738219895287958,0.9079406631762653,0.9911894273127754,0.9875,0.9911894273127754,0.9955947136563876,1.0,0
+deterministic_regex_parser,train_80,80,1.0,1.0,1.0,0.7647058823529411,0.6190476190476191,0.6842105263157895,1.0,0.9428571428571428,0.9705882352941176,0.8849329205366357,3.125,0.9625,0.9722222222222222,0.9861111111111112,1.0,0
+deterministic_regex_parser,val_80,80,1.0,1.0,1.0,0.8333333333333334,1.0,0.9090909090909091,1.0,1.0,1.0,0.9696969696969697,0.0,1.0,1.0,1.0,1.0,0
+deterministic_regex_parser,test,80,1.0,1.0,1.0,1.0,0.75,0.8571428571428571,1.0,0.9166666666666666,0.9565217391304348,0.9378881987577641,0.0,1.0,1.0,1.0,1.0,0

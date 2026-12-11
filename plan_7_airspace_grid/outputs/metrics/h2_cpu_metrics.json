@@ -1,0 +1,525 @@
+{
+  "schema_version": "1.0",
+  "hypothesis": "H2_CPU",
+  "generated_at_utc": "2026-12-10T09:05:25+00:00",
+  "scope_note": "Out-of-sample short-horizon (15-min t+1) 3D route-grid occupancy and proximity conflict forecasting on KBTP Test Days 95-111; models trained strictly on Train Days 1-77 and probability-calibrated strictly via 4-block chronological OOF inside Val Days 78-94.",
+  "split_rows": {
+    "train_valid_rows": 1456840,
+    "val_valid_rows": 321640,
+    "test_valid_rows": 321640,
+    "test_active_corridor_rows": 49127
+  },
+  "lgbm_hyperparameters": {
+    "feature_columns": [
+      "flow_t",
+      "flow_lag1",
+      "flow_lag2",
+      "flow_lag3",
+      "flow_roll4_mean_t",
+      "aircraft_seconds_t",
+      "mean_speed_ms_t",
+      "heading_dispersion_t",
+      "hazard_t",
+      "neighbor_inflow_t",
+      "flow_x_neighbor_inflow_t",
+      "wind_along_ms_t",
+      "wind_cross_ms_t",
+      "abs_wind_cross_ms_t",
+      "wind_gust_ms_t",
+      "wind_gust_excess_ms_t",
+      "visibility_sm_t",
+      "ix",
+      "iy",
+      "iz",
+      "is_terminal_approach_num",
+      "has_active_neighborhood_num",
+      "window_idx",
+      "hour_of_day",
+      "cell_train_mean_flow",
+      "cell_train_max_flow",
+      "cell_train_hazard_rate"
+    ],
+    "flow_n_estimators": 346,
+    "hazard_n_estimators": 73,
+    "num_leaves": 31,
+    "max_depth": 8,
+    "min_child_samples": 50,
+    "random_seed": 42
+  },
+  "val_oof_calibration": {
+    "winner_method": "platt_logit",
+    "n_blocks": 4,
+    "val_oof_metrics": {
+      "raw": {
+        "brier": 0.001247449665663447,
+        "ece_10bin": 0.0003884086157325654
+      },
+      "platt_logit": {
+        "brier": 0.0012464302055208336,
+        "ece_10bin": 0.0001709209383432103
+      },
+      "isotonic": {
+        "brier": 0.0012566649600062403,
+        "ece_10bin": 7.353867173243853e-05
+      }
+    }
+  },
+  "test_metrics": {
+    "full_grid": {
+      "n_rows": 321640,
+      "n_days": 17,
+      "positive_hazard_events": 540,
+      "positive_hazard_rate": 0.0016788956597438129,
+      "mean_y_flow": 0.05896965551548315,
+      "y_flow": {
+        "persistence": {
+          "poisson_deviance": 1.2853970096047387,
+          "poisson_deviance_ci95": [
+            0.8310776748401917,
+            1.7289832754061654
+          ],
+          "rmse": 0.3214205272364215,
+          "rmse_ci95": [
+            0.2517012180157533,
+            0.3801704839178915
+          ],
+          "mae": 0.07268685486879742,
+          "mae_ci95": [
+            0.046880674045516726,
+            0.09903976495460763
+          ]
+        },
+        "panel_glm": {
+          "poisson_deviance": 0.21394931779811352,
+          "poisson_deviance_ci95": [
+            0.15179197591709942,
+            0.2747685812343146
+          ],
+          "rmse": 0.26472155093962185,
+          "rmse_ci95": [
+            0.20715064413045362,
+            0.31366945230939924
+          ],
+          "mae": 0.0753325699865344,
+          "mae_ci95": [
+            0.05476945439064047,
+            0.09659791197463372
+          ]
+        },
+        "global_lightgbm": {
+          "poisson_deviance": 0.20737957291423054,
+          "poisson_deviance_ci95": [
+            0.14747311451218353,
+            0.2654429666163737
+          ],
+          "rmse": 0.2587704226529731,
+          "rmse_ci95": [
+            0.2018504169273403,
+            0.3085792805342416
+          ],
+          "mae": 0.07244547115601199,
+          "mae_ci95": [
+            0.05231105387462015,
+            0.09304392405576835
+          ]
+        }
+      },
+      "y_hazard": {
+        "persistence": {
+          "pr_auc": 0.09704317790541538,
+          "pr_auc_ci95": [
+            0.0459254145270556,
+            0.16073791680372443
+          ],
+          "roc_auc": 0.961925343437489,
+          "roc_auc_ci95": [
+            0.9362503238203411,
+            0.976897537610334
+          ],
+          "brier": 0.0015927791924786679,
+          "brier_ci95": [
+            0.0008912544317355961,
+            0.00244493115335158
+          ],
+          "ece": 0.0006608085194721071,
+          "ece_ci95": [
+            0.00014482984520836943,
+            0.0013126991186506254
+          ]
+        },
+        "panel_glm": {
+          "pr_auc": 0.13884621716320045,
+          "pr_auc_ci95": [
+            0.06833562642162729,
+            0.21511915737113044
+          ],
+          "roc_auc": 0.9764055820847319,
+          "roc_auc_ci95": [
+            0.9613506909500507,
+            0.9860192483905346
+          ],
+          "brier": 0.001540968308726121,
+          "brier_ci95": [
+            0.0008795585802308779,
+            0.0023339261059438956
+          ],
+          "ece": 0.0004369697325457249,
+          "ece_ci95": [
+            0.00018195596287927496,
+            0.000915396317658103
+          ]
+        },
+        "global_lightgbm_raw": {
+          "pr_auc": 0.13342577628561608,
+          "pr_auc_ci95": [
+            0.07881108218203504,
+            0.1804049800894845
+          ],
+          "roc_auc": 0.9729615413451445,
+          "roc_auc_ci95": [
+            0.95563321213066,
+            0.9849375103376175
+          ],
+          "brier": 0.0015516619506972978,
+          "brier_ci95": [
+            0.0008752466645931938,
+            0.0023765313368997194
+          ],
+          "ece": 0.0006180270442050162,
+          "ece_ci95": [
+            0.00024369917661836782,
+            0.0011613907265279999
+          ]
+        },
+        "global_lightgbm_calibrated": {
+          "pr_auc": 0.13342577628561608,
+          "pr_auc_ci95": [
+            0.07881108218203504,
+            0.1804049800894845
+          ],
+          "roc_auc": 0.9729615413451446,
+          "roc_auc_ci95": [
+            0.95563321213066,
+            0.9849375103376175
+          ],
+          "brier": 0.0015471522906903524,
+          "brier_ci95": [
+            0.0008730470156500578,
+            0.002367237720726923
+          ],
+          "ece": 0.0003962098680816767,
+          "ece_ci95": [
+            9.241327253532457e-05,
+            0.0009202005491455357
+          ]
+        }
+      },
+      "pr_auc_paired_diff_ci95": {
+        "global_lightgbm_calibrated_minus_persistence": {
+          "diff_pr_auc": 0.036382598380200706,
+          "ci95": [
+            -0.005445573563709526,
+            0.07799305623140321
+          ]
+        },
+        "global_lightgbm_calibrated_minus_panel_glm": {
+          "diff_pr_auc": -0.005420440877584365,
+          "ci95": [
+            -0.05404781994011253,
+            0.03936146668044123
+          ]
+        }
+      }
+    },
+    "active_corridor": {
+      "n_rows": 49127,
+      "n_days": 16,
+      "positive_hazard_events": 511,
+      "positive_hazard_rate": 0.01040161214810593,
+      "mean_y_flow": 0.2826144482667372,
+      "y_flow": {
+        "persistence": {
+          "poisson_deviance": 4.309134321507313,
+          "poisson_deviance_ci95": [
+            3.8489932116135486,
+            4.68146371165611
+          ],
+          "rmse": 0.7436228496327825,
+          "rmse_ci95": [
+            0.6902494035378782,
+            0.7838776852888042
+          ],
+          "mae": 0.37242249679402367,
+          "mae_ci95": [
+            0.3419304815212785,
+            0.39477574619265593
+          ]
+        },
+        "panel_glm": {
+          "poisson_deviance": 0.639952448530838,
+          "poisson_deviance_ci95": [
+            0.5856472968938069,
+            0.682753334208565
+          ],
+          "rmse": 0.5826898981394935,
+          "rmse_ci95": [
+            0.5272364724084049,
+            0.629339253107478
+          ],
+          "mae": 0.3138665187639163,
+          "mae_ci95": [
+            0.28639044338468245,
+            0.3352749723590162
+          ]
+        },
+        "global_lightgbm": {
+          "poisson_deviance": 0.6278278915918482,
+          "poisson_deviance_ci95": [
+            0.5752645658354772,
+            0.6696395089620727
+          ],
+          "rmse": 0.5674268789141449,
+          "rmse_ci95": [
+            0.5076336468882164,
+            0.6211225674654223
+          ],
+          "mae": 0.2959004041859207,
+          "mae_ci95": [
+            0.26918383905511684,
+            0.3179700866439016
+          ]
+        }
+      },
+      "y_hazard": {
+        "persistence": {
+          "pr_auc": 0.10255643626205697,
+          "pr_auc_ci95": [
+            0.05081314797153091,
+            0.1624139305443374
+          ],
+          "roc_auc": 0.879662743809307,
+          "roc_auc_ci95": [
+            0.8391501711632887,
+            0.9018377863229912
+          ],
+          "brier": 0.009837959906542433,
+          "brier_ci95": [
+            0.007091207731404206,
+            0.012774634685161212
+          ],
+          "ece": 0.004254842410223766,
+          "ece_ci95": [
+            0.0014017994187504456,
+            0.007365771981466633
+          ]
+        },
+        "panel_glm": {
+          "pr_auc": 0.1461320948801554,
+          "pr_auc_ci95": [
+            0.08029244086767112,
+            0.21866936910944193
+          ],
+          "roc_auc": 0.9145733955013724,
+          "roc_auc_ci95": [
+            0.8815703844716283,
+            0.9352428305175305
+          ],
+          "brier": 0.00949922454250779,
+          "brier_ci95": [
+            0.006966214235517871,
+            0.012112060943115347
+          ],
+          "ece": 0.0027179463674211067,
+          "ece_ci95": [
+            0.0014029952984223387,
+            0.005236272161723056
+          ]
+        },
+        "global_lightgbm_raw": {
+          "pr_auc": 0.1397287492892878,
+          "pr_auc_ci95": [
+            0.09158473961062026,
+            0.18474903019001912
+          ],
+          "roc_auc": 0.9101853391907572,
+          "roc_auc_ci95": [
+            0.8794337563930272,
+            0.9294664121950625
+          ],
+          "brier": 0.009571185550138344,
+          "brier_ci95": [
+            0.00688889945267913,
+            0.012407050894674962
+          ],
+          "ece": 0.004040402635604246,
+          "ece_ci95": [
+            0.002197938888993966,
+            0.006997015693007828
+          ]
+        },
+        "global_lightgbm_calibrated": {
+          "pr_auc": 0.13972874928928783,
+          "pr_auc_ci95": [
+            0.09158473961062026,
+            0.18474903019001912
+          ],
+          "roc_auc": 0.9101853391907571,
+          "roc_auc_ci95": [
+            0.8794337563930272,
+            0.9294664121950625
+          ],
+          "brier": 0.009542341101120724,
+          "brier_ci95": [
+            0.0068861893121169105,
+            0.012350790475335868
+          ],
+          "ece": 0.003032184017569733,
+          "ece_ci95": [
+            0.0013010976026875602,
+            0.005930849324644033
+          ]
+        }
+      },
+      "pr_auc_paired_diff_ci95": {
+        "global_lightgbm_calibrated_minus_persistence": {
+          "diff_pr_auc": 0.037172313027230855,
+          "ci95": [
+            -0.006573977721440328,
+            0.08098777061533764
+          ]
+        },
+        "global_lightgbm_calibrated_minus_panel_glm": {
+          "diff_pr_auc": -0.006403345590867582,
+          "ci95": [
+            -0.057747332455954016,
+            0.040408664809430554
+          ]
+        }
+      }
+    }
+  },
+  "hln_dm_tests_holm": [
+    {
+      "comparison_id": "full_grid:y_flow:lgbm_vs_persistence_poisson_deviance",
+      "scope": "full_grid",
+      "loss": "poisson_deviance",
+      "mean_loss_diff": -1.0780174366905082,
+      "dm_stat": -20.24862604193896,
+      "hln_stat": -20.237795002896053,
+      "p_value": 8.477091844058063e-76,
+      "df": 934,
+      "n_periods": 935,
+      "h": 1,
+      "p_holm": 6.78167347524645e-75,
+      "significant_holm_05": true
+    },
+    {
+      "comparison_id": "full_grid:y_flow:lgbm_vs_panel_glm_poisson_deviance",
+      "scope": "full_grid",
+      "loss": "poisson_deviance",
+      "mean_loss_diff": -0.006569744883883006,
+      "dm_stat": -4.0455468399748415,
+      "hln_stat": -4.04338286718563,
+      "p_value": 5.7028911596417334e-05,
+      "df": 934,
+      "n_periods": 935,
+      "h": 1,
+      "p_holm": 0.000342173469578504,
+      "significant_holm_05": true
+    },
+    {
+      "comparison_id": "full_grid:y_hazard:lgbm_cal_vs_persistence_brier",
+      "scope": "full_grid",
+      "loss": "brier",
+      "mean_loss_diff": -4.562690178831575e-05,
+      "dm_stat": -2.2266268529127355,
+      "hln_stat": -2.225435824823821,
+      "p_value": 0.02629009057945866,
+      "df": 934,
+      "n_periods": 935,
+      "h": 1,
+      "p_holm": 0.09862892179683795,
+      "significant_holm_05": false
+    },
+    {
+      "comparison_id": "full_grid:y_hazard:lgbm_cal_vs_panel_glm_brier",
+      "scope": "full_grid",
+      "loss": "brier",
+      "mean_loss_diff": 6.183981964231072e-06,
+      "dm_stat": 0.35235404120772545,
+      "hln_stat": 0.3521655661788844,
+      "p_value": 0.7247935427555671,
+      "df": 934,
+      "n_periods": 935,
+      "h": 1,
+      "p_holm": 1.0,
+      "significant_holm_05": false
+    },
+    {
+      "comparison_id": "active_corridor:y_flow:lgbm_vs_persistence_poisson_deviance",
+      "scope": "active_corridor",
+      "loss": "poisson_deviance",
+      "mean_loss_diff": -3.808228966260309,
+      "dm_stat": -19.887074514074783,
+      "hln_stat": -19.86865202330823,
+      "p_value": 2.547740781592217e-66,
+      "df": 539,
+      "n_periods": 540,
+      "h": 1,
+      "p_holm": 1.783418547114552e-65,
+      "significant_holm_05": true
+    },
+    {
+      "comparison_id": "active_corridor:y_flow:lgbm_vs_panel_glm_poisson_deviance",
+      "scope": "active_corridor",
+      "loss": "poisson_deviance",
+      "mean_loss_diff": -0.012746228984716446,
+      "dm_stat": -2.255139311023288,
+      "hln_stat": -2.25305025146326,
+      "p_value": 0.024657230449209488,
+      "df": 539,
+      "n_periods": 540,
+      "h": 1,
+      "p_holm": 0.09862892179683795,
+      "significant_holm_05": false
+    },
+    {
+      "comparison_id": "active_corridor:y_hazard:lgbm_cal_vs_persistence_brier",
+      "scope": "active_corridor",
+      "loss": "brier",
+      "mean_loss_diff": -0.00020228069582638118,
+      "dm_stat": -2.481378635904805,
+      "hln_stat": -2.4790799984166254,
+      "p_value": 0.013476925379154599,
+      "df": 539,
+      "n_periods": 540,
+      "h": 1,
+      "p_holm": 0.067384626895773,
+      "significant_holm_05": false
+    },
+    {
+      "comparison_id": "active_corridor:y_hazard:lgbm_cal_vs_panel_glm_brier",
+      "scope": "active_corridor",
+      "loss": "brier",
+      "mean_loss_diff": 2.2125096216321303e-05,
+      "dm_stat": 0.3050060082965143,
+      "hln_stat": 0.3047234644579216,
+      "p_value": 0.7606943989192536,
+      "df": 539,
+      "n_periods": 540,
+      "h": 1,
+      "p_holm": 1.0,
+      "significant_holm_05": false
+    }
+  ],
+  "prediction_artifacts": {
+    "val_parquet": "outputs/predictions/lgbm_val_predictions.parquet",
+    "val_size_bytes": 5657037,
+    "test_parquet": "outputs/predictions/lgbm_test_predictions.parquet",
+    "test_size_bytes": 5578612
+  },
+  "treeshap_additivity": {
+    "y_flow_max_abs_error": 3.0458721800297184e-07,
+    "y_hazard_max_abs_error": 4.6237842887819625e-07
+  }
+}

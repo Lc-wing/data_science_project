@@ -1,0 +1,282 @@
+{
+  "schema_version": "1.0",
+  "generated_at_utc": "2026-12-10T05:13:24+00:00",
+  "sources": {
+    "layer_1a_faa_uasfm": {
+      "name": "US FAA UAS Facility Maps (LAANC)",
+      "url": "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/FAA_UAS_FacilityMap_Data/FeatureServer/0/query",
+      "license": "US Federal Public Domain (17 U.S.C. 105)",
+      "total_airports": 925,
+      "total_cells": 380999
+    },
+    "layer_1b_faa_sightings": {
+      "name": "US FAA UAS Sightings Quarterly Reports",
+      "url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "license": "US Federal Public Domain (17 U.S.C. 105)",
+      "workbook_count": 22,
+      "normalized_rows": 10405,
+      "official_unreleased_quarters_gap": [
+        "FY22_Q2",
+        "FY22_Q3",
+        "FY22_Q4",
+        "FY23_Q1",
+        "FY23_Q2",
+        "FY23_Q3"
+      ],
+      "gap_note": "FAA did not publish quarterly Excel sightings tables for FY22_Q2 through FY23_Q3 (6 quarters) on its public portal; recorded transparently with zero synthetic imputation."
+    },
+    "layer_2_trajair": {
+      "name": "CMU AirLab TrajAir General Aviation Terminal Trajectory Dataset (KBTP)",
+      "url": "https://figshare.com/articles/dataset/TrajAir_Dataset/14866251",
+      "license": "CC-BY 4.0",
+      "adsb_days": 111,
+      "weather_rows": 68386
+    },
+    "layer_3_hengqin_macao": {
+      "name": "Open-Meteo ERA5/IFS Archive + OpenStreetMap + AIP Macao VMMC Surfaces",
+      "weather_url": "https://archive-api.open-meteo.com/v1/archive",
+      "osm_license": "ODbL 1.0 (OpenStreetMap Contributors)",
+      "weather_license": "CC-BY 4.0 (Open-Meteo)",
+      "hours_per_station": {
+        "HENGQIN_PORT": 17544,
+        "VMMC": 17544
+      },
+      "building_footprints": 13397
+    }
+  },
+  "artifacts": {
+    "faa_uasfm_airports.parquet": {
+      "relative_path": "data/raw/faa_uasfm_airports.parquet",
+      "layer": "layer_1a_faa_uasfm",
+      "source_url": "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/FAA_UAS_FacilityMap_Data/FeatureServer/0/query",
+      "size_bytes": 79830,
+      "sha256": "561f0bd84bcd54845460f7cde0aa508437f9505fec0a582724727dbfbcb1e43f"
+    },
+    "faa_uasfm_hub_grids.gpkg": {
+      "relative_path": "data/raw/faa_uasfm_hub_grids.gpkg",
+      "layer": "layer_1a_faa_uasfm",
+      "source_url": "https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/FAA_UAS_FacilityMap_Data/FeatureServer/0/query",
+      "size_bytes": 1191936,
+      "sha256": "c16533e9440a3bac5c9d5eec673c3d225d2edf66ff09f64031a1afc9d8e57c8e"
+    },
+    "faa_sightings_normalized.parquet": {
+      "relative_path": "data/interim/faa_sightings_normalized.parquet",
+      "layer": "layer_1b_faa_sightings",
+      "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "size_bytes": 946593,
+      "sha256": "b902dbd3ec873e3762f0e0679ee92f072eb74d40df8c999caed864dc02b6fcbd"
+    },
+    "hengqin_macao_weather_hourly.parquet": {
+      "relative_path": "data/raw/hengqin_macao_weather_hourly.parquet",
+      "layer": "layer_3_hengqin_macao",
+      "source_url": "https://archive-api.open-meteo.com/v1/archive",
+      "size_bytes": 377434,
+      "sha256": "930a3404b355c2e32fa3760c4db78804a833e9904688f6d9ebbb29b6bbdf3077"
+    },
+    "hengqin_macao_buildings.gpkg": {
+      "relative_path": "data/raw/hengqin_macao_buildings.gpkg",
+      "layer": "layer_3_hengqin_macao",
+      "source_url": "https://www.openstreetmap.org",
+      "size_bytes": 4808704,
+      "sha256": "18faeb21f3292e19045ebb2721b03abda36fdf0a9127aaa56e28b09cc7989393"
+    },
+    "hengqin_macao_boundaries.gpkg": {
+      "relative_path": "data/raw/hengqin_macao_boundaries.gpkg",
+      "layer": "layer_3_hengqin_macao",
+      "source_url": "https://www.openstreetmap.org",
+      "size_bytes": 262144,
+      "sha256": "a5caf8f0296edbdae0f7739f92956b14d3fd9958f59ae0daffa78571216ba6c1"
+    },
+    "hengqin_macao_aerodromes.gpkg": {
+      "relative_path": "data/raw/hengqin_macao_aerodromes.gpkg",
+      "layer": "layer_3_hengqin_macao",
+      "source_url": "https://www.aacm.gov.mo",
+      "size_bytes": 282624,
+      "sha256": "50ae34f9cbdde5df6ed84f944fa23471f44b486ea29072beb83b52ea4f451c36"
+    },
+    "hengqin_macao_pois.gpkg": {
+      "relative_path": "data/raw/hengqin_macao_pois.gpkg",
+      "layer": "layer_3_hengqin_macao",
+      "source_url": "https://www.openstreetmap.org",
+      "size_bytes": 110592,
+      "sha256": "1d6577e5d884e109e22b92c5cca5a4c88e16c02d42181c4e4b7cc6acbcc69901"
+    },
+    "111_days.zip": {
+      "relative_path": "data/raw/111_days.zip",
+      "layer": "layer_2_trajair",
+      "source_url": "https://api.figshare.com/v2/file/download/28625106",
+      "size_bytes": 315339192,
+      "sha256": "2887bb00c1af7a1ea7c4f9434709d7ae66c95eafaf5cbf41712deb03ec929877"
+    },
+    "weather_data.zip": {
+      "relative_path": "data/raw/weather_data.zip",
+      "layer": "layer_2_trajair",
+      "source_url": "https://api.figshare.com/v2/file/download/28625109",
+      "size_bytes": 1254960,
+      "sha256": "0a408f44aa25b9e278730f61f0149bf6df1c2217f5c0e9e39358d5a1e6acc930"
+    },
+    "README.txt": {
+      "relative_path": "data/raw/README.txt",
+      "layer": "layer_2_trajair",
+      "source_url": "https://api.figshare.com/v2/file/download/28625922",
+      "size_bytes": 3954,
+      "sha256": "2e76f469b6bc12fec0a49acbd25e3706dcda4428dc2bdceec04141aecee08bb7"
+    }
+  },
+  "faa_sightings_xlsx_files": [
+    {
+      "relative_path": "data/raw/faa_sightings_xlsx/FY2020_Q1_UAS_Sightings.xlsx",
+      "layer": "layer_1b_faa_sightings_raw_xlsx",
+      "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "size_bytes": 76663,
+      "sha256": "221ef1366fe7aadb66eb92bd1367951b7374499c7a5556249b492dc839ca29fc"
+    },
+    {
+      "relative_path": "data/raw/faa_sightings_xlsx/FY2020_Q2_UAS_Sightings.xlsx",
+      "layer": "layer_1b_faa_sightings_raw_xlsx",
+      "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "size_bytes": 48344,
+      "sha256": "faf0a1cb45ab3e8c3a951bf428de9c7a608497713a6fd3f59d8537fca5cb3ac2"
+    },
+    {
+      "relative_path": "data/raw/faa_sightings_xlsx/FY2020_Q3_UAS_Sightings.xlsx",
+      "layer": "layer_1b_faa_sightings_raw_xlsx",
+      "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "size_bytes": 52926,
+      "sha256": "a8c1142df9f2153591ab88c6a0ab669b81c4aef1699a153f2df67299af9472cf"
+    },
+    {
+      "relative_path": "data/raw/faa_sightings_xlsx/FY2020_Q4_UAS_Sightings.xlsx",
+      "layer": "layer_1b_faa_sightings_raw_xlsx",
+      "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "size_bytes": 56082,
+      "sha256": "08670190050c8829f7102fc76478afcbf4834a74717e6fffeacfc31b7c28cf22"
+    },
+    {
+      "relative_path": "data/raw/faa_sightings_xlsx/FY2021_Q1_UAS_Sightings.xlsx",
+      "layer": "layer_1b_faa_sightings_raw_xlsx",
+      "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "size_bytes": 43618,
+      "sha256": "f530f459a11097e90804b69c329e01107b01c226e992c38e28214de1ae780479"
+    },
+    {
+      "relative_path": "data/raw/faa_sightings_xlsx/FY2021_Q2_UAS_Sightings.xlsx",
+      "layer": "layer_1b_faa_sightings_raw_xlsx",
+      "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "size_bytes": 51085,
+      "sha256": "7652944db902b48fabee354170cd41044c3a0e44b672b84d81a23112f99cbb39"
+    },
+    {
+      "relative_path": "data/raw/faa_sightings_xlsx/FY2021_Q3_UAS_Sightings.xlsx",
+      "layer": "layer_1b_faa_sightings_raw_xlsx",
+      "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "size_bytes": 97758,
+      "sha256": "0b543554f5e714ecdf122b6cbba13d76ff891138e4192ebc1d307b8cb3717716"
+    },
+    {
+      "relative_path": "data/raw/faa_sightings_xlsx/FY2021_Q4_UAS_Sightings.xlsx",
+      "layer": "layer_1b_faa_sightings_raw_xlsx",
+      "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "size_bytes": 69899,
+      "sha256": "532b9bc37cf50322273bc12ebe7f411d92c38dbc64b7c8b9ec888821313a6718"
+    },
+    {
+      "relative_path": "data/raw/faa_sightings_xlsx/FY2022_Q1_UAS_Sightings.xlsx",
+      "layer": "layer_1b_faa_sightings_raw_xlsx",
+      "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "size_bytes": 53753,
+      "sha256": "8cbb3042368586860e09fe798ee5d3307ec4dee48226b6e290d380bb2dc7ab3d"
+    },
+    {
+      "relative_path": "data/raw/faa_sightings_xlsx/FY26_Q1_UAS_Sightings.xlsx",
+      "layer": "layer_1b_faa_sightings_raw_xlsx",
+      "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "size_bytes": 36620,
+      "sha256": "815f55c7b35dd2f094032de31caee802393d915775973416f22fdce223de0e25"
+    },
+    {
+      "relative_path": "data/raw/faa_sightings_xlsx/FY26_Q2_UAS_Sightings.xlsx",
+      "layer": "layer_1b_faa_sightings_raw_xlsx",
+      "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "size_bytes": 39274,
+      "sha256": "e426403bb576e82fb2053e687c85ca64bd22a249430cd609ec6fd643df758f23"
+    },
+    {
+      "relative_path": "data/raw/faa_sightings_xlsx/FY26_Q3_UAS_Sightings.xlsx",
+      "layer": "layer_1b_faa_sightings_raw_xlsx",
+      "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "size_bytes": 698490,
+      "sha256": "455332cd135c97699a4b1abd6dbb7378a64562c983f9d1962b928c045c7bc671"
+    },
+    {
+      "relative_path": "data/raw/faa_sightings_xlsx/FY26_Q4_UAS_Sightings.xlsx",
+      "layer": "layer_1b_faa_sightings_raw_xlsx",
+      "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "size_bytes": 57909,
+      "sha256": "7e0995a2c714041994302b3ad7784db7994cf811bc34d9c76e8beec641aa3e83"
+    },
+    {
+      "relative_path": "data/raw/faa_sightings_xlsx/fy23_q4.xlsx",
+      "layer": "layer_1b_faa_sightings_raw_xlsx",
+      "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "size_bytes": 48044,
+      "sha256": "73cd0854597b5694eb0855938bb7dc5a5f8a699d9ff7d265d0d5b5b085d265f8"
+    },
+    {
+      "relative_path": "data/raw/faa_sightings_xlsx/fy24_q1.xlsx",
+      "layer": "layer_1b_faa_sightings_raw_xlsx",
+      "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "size_bytes": 40394,
+      "sha256": "92e3caa253afe7aab0a74c3f831c2d9ef42cf7af073591a568f572a8a8e87423"
+    },
+    {
+      "relative_path": "data/raw/faa_sightings_xlsx/fy24_q2.xlsx",
+      "layer": "layer_1b_faa_sightings_raw_xlsx",
+      "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "size_bytes": 38666,
+      "sha256": "1226ded7ad28e258b1d4fff36179e6259e70f8cc931bab3e9d999e2c13313dd3"
+    },
+    {
+      "relative_path": "data/raw/faa_sightings_xlsx/fy24_q3.xlsx",
+      "layer": "layer_1b_faa_sightings_raw_xlsx",
+      "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "size_bytes": 56044,
+      "sha256": "eda657dba6414d854177d57977f4be02682e2a4056f3533dba3fb625d2862d95"
+    },
+    {
+      "relative_path": "data/raw/faa_sightings_xlsx/fy24_q4.xlsx",
+      "layer": "layer_1b_faa_sightings_raw_xlsx",
+      "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "size_bytes": 44399,
+      "sha256": "e3fe34a972453c97d8ddfa11c95435f265cd3dbe1c498269cbe758e8945a9f40"
+    },
+    {
+      "relative_path": "data/raw/faa_sightings_xlsx/fy25_q1.xlsx",
+      "layer": "layer_1b_faa_sightings_raw_xlsx",
+      "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "size_bytes": 42631,
+      "sha256": "51c543de15d7c6eae6ab61c81ba9835aa48a456de321d087dfacc7ea1ed3de62"
+    },
+    {
+      "relative_path": "data/raw/faa_sightings_xlsx/fy25_q2.xlsx",
+      "layer": "layer_1b_faa_sightings_raw_xlsx",
+      "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "size_bytes": 44711,
+      "sha256": "40825d3d4c93a1ad2e960d6372195f69f6c5fbec8bfdef7a782863cd51cf9e84"
+    },
+    {
+      "relative_path": "data/raw/faa_sightings_xlsx/fy25_q3.xlsx",
+      "layer": "layer_1b_faa_sightings_raw_xlsx",
+      "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "size_bytes": 697521,
+      "sha256": "2900119d830ed7921ae6dd5042eba311f19ab920c5dd0c778baee5541a6b247d"
+    },
+    {
+      "relative_path": "data/raw/faa_sightings_xlsx/fy25_q4.xlsx",
+      "layer": "layer_1b_faa_sightings_raw_xlsx",
+      "source_url": "https://www.faa.gov/uas/resources/public_records/uas_sightings_report",
+      "size_bytes": 53896,
+      "sha256": "37a29aceee00c3fdbcba5cb0a96d8c344a00cdbbd60fbae74ce2599ec356c5cc"
+    }
+  ]
+}
