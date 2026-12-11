@@ -250,7 +250,18 @@ def test_cpu_preview_is_watermarked_and_marks_gpu_rows_pending(cpu_preview_build
 
 def test_cover_back_matter_and_explicit_test_day_disclosure(cpu_preview_build: dict) -> None:
     tex = Path(cpu_preview_build["tex_path"]).read_text(encoding="utf-8")
-    assert "Member 1 (ID: XXXXXXX)" in tex
+    for token in (
+        "Group 6",
+        "Changshuo Li",
+        "1240000787",
+        "Mingyang Wu",
+        "1240014957",
+        "Yanmao Jiang",
+        "1240033328",
+    ):
+        assert token in tex
+    assert "XXXXXXX" not in tex
+    assert "Group [X]" not in tex
     assert "CS482" in tex
     assert r"\bibliography{references}" in tex
     for heading in ("Contribution Statement", "AI Usage Declaration"):
@@ -475,10 +486,13 @@ def test_gate4_passes_with_real_student_names_replacing_placeholders(
     paths = cpu_preview_build["paths"]
     orig_tex = Path(cpu_preview_build["tex_path"]).read_text(encoding="utf-8")
     real_tex = (
-        orig_tex.replace("Member 1 (ID: XXXXXXX)", "Alice Chan (ID: 20231001)")
-        .replace("Member 2 (ID: XXXXXXX)", "Bob Li (ID: 20231002)")
-        .replace("Member 3 (ID: XXXXXXX)", "Carol Wong (ID: 20231003)")
-        .replace("Member 4 (ID: XXXXXXX)", "David Ho (ID: 20231004)")
+        orig_tex.replace("Group 6", "Group 9")
+        .replace("Changshuo Li", "Alice Chan")
+        .replace("1240000787", "20231001")
+        .replace("Mingyang Wu", "Bob Li")
+        .replace("1240014957", "20231002")
+        .replace("Yanmao Jiang", "Carol Wong")
+        .replace("1240033328", "20231003")
     )
     alt_tex_path = paths.report_dir / "report_real_names.tex"
     alt_tex_path.write_text(real_tex, encoding="utf-8")
@@ -556,11 +570,13 @@ def test_committed_pass2_final_report_passes_all_nine_gates() -> None:
     """Verify the built Pass-2 submission PDF/TeX/audit exist and pass all 9 gates cleanly."""
     from airspace_grid.report import GPU_PENDING_TEXT
 
+    assert REPORT_PDF_NAME == "CS482_Group6_LowAltitudeAirspaceGrid.pdf"
     pdf_path = REAL_ROOT / "report" / REPORT_PDF_NAME
     audit_path = REAL_ROOT / "report" / "report_audit.md"
     tex_path = REAL_ROOT / "report" / "report.tex"
 
     assert pdf_path.is_file()
+    assert not (REAL_ROOT / "report" / "CS482_GroupX_LowAltitudeAirspaceGrid.pdf").exists()
     audit_txt = audit_path.read_text(encoding="utf-8")
     tex_txt = tex_path.read_text(encoding="utf-8")
 
@@ -570,5 +586,17 @@ def test_committed_pass2_final_report_passes_all_nine_gates() -> None:
     assert "draftwatermark" not in tex_txt
     assert GPU_PENDING_TEXT not in tex_txt
     assert "/root/autodl-tmp" not in tex_txt
+    for token in (
+        "Group 6",
+        "Changshuo Li",
+        "1240000787",
+        "Mingyang Wu",
+        "1240014957",
+        "Yanmao Jiang",
+        "1240033328",
+    ):
+        assert token in tex_txt
+    assert "XXXXXXX" not in tex_txt
+    assert "Group [X]" not in tex_txt
 
 

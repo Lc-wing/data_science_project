@@ -1,7 +1,7 @@
 # Plan 7（统一五节旗舰版）：双层低空空域三维航路网格流量预测、大模型冲突诊断与动态走廊管控研究 —— 基于 FAA LAANC / TrajAir 实测基准与远程 RTX PRO 6000 (96GB) `Qwen/Qwen3.8-27B` QLoRA 微调及琴澳跨境迁移
 
 > **主题来源：** 低空经济与城市空中交通（UTM / UAM）三维空域精细化治理（符合 CS482 自主选题条款：紧扣琴澳跨境低空经济现实痛点、100% 锚定公开可复核实测航空数据、学期内可完整交付）
-> **建议文件名：** `CS482_GroupX_LowAltitudeAirspaceGrid.pdf`（正文严格控制在 **3.0–5.0 页 A4**，目标 **4.55–4.75 页**，单栏、11pt 字号、1.5 倍行距；封面、参考文献、独立贡献声明与 AI 使用声明不计入页数上限）
+> **建议文件名：** `CS482_Group6_LowAltitudeAirspaceGrid.pdf`（正文严格控制在 **3.0–5.0 页 A4**，目标 **4.55–4.75 页**，单栏、11pt 字号、1.5 倍行距；封面、参考文献、独立贡献声明与 AI 使用声明不计入页数上限）
 > **结构规范（统一五节架构，无 Phase A / Phase B 割裂）：** 严格遵循 CS482 [主项目要求](../../../../plans/00_project_requirements.md) 的标准 5 大章节（`1. Research Question`、`2. Data Collection and Preparation`、`3. Data Analysis`、`4. Method Evaluation`、`5. Results and Discussion`），**不设阶段 A / 阶段 B 拆分**；空间/面板计量推断、可解释梯度提升树（LightGBM + TreeSHAP）、三维时空图注意力网络（`3D ST-GATv2`）、时序基础模型（`Chronos-2`）、`DeBERTa-v3` / **`Qwen/Qwen3.8-27B`（27B 稠密混合注意力架构）4-bit NF4 QLoRA 微调** 以及动态三维重路由优化直接有机融合于第 2–5 节同一证据链中。
 > **算力与远程连接架构：** 本地环境（2 vCPU / CPU PyTorch）在 5 分钟内完成全套数据审计、三维体素化、空间/面板计量、LightGBM + TreeSHAP、最小代价动态重路由与单元测试；重度深度学习与 27B 大模型微调运行于通过 **SSH 隧道 / Colab Local Runtime / Direct SSH `tmux` 连接的远程租用单张 NVIDIA RTX PRO 6000 Blackwell（96 GB GDDR7，`sm_120`，CUDA 12.8+）**。
 
@@ -222,7 +222,7 @@ plan_7_airspace_grid/
 | **成员 B（空间统计与三维面板计量）** | Layer 1 LAANC 限高悬崖 Moran's I 与 NB/Logit GLM；Layer 2 三维面板 Poisson QMLE / NB（Driscoll–Kraay 标准误）与 HLN-DM + Holm 统计检验 | H1a/H1b 回归表、统计诊断与置信区间 |
 | **成员 C（机器学习、动态重路由与琴澳迁移）** | 全局校准 `LightGBM` + 训练集 TreeSHAP；`P0/P1/P2` 动态三维重路由 Pareto 回测；琴澳 H3 Res-8 双层走廊季风敏感性映射 | Figure 1、Figure 2、Table 2 管控结果 |
 | **成员 D（深度时空图网络与 RTX PRO 6000 `Qwen/Qwen3.8-27B` QLoRA）** | 通过 SSH 连接远程 RTX PRO 6000 (96GB) 完成 `DeBERTa-v3-base`、`3D ST-GATv2`（5 种子、`1M/10M`）、`Chronos-2` 与 `Qwen/Qwen3.8-27B` QLoRA 训练、校准及 OOF 融合 | GPU 预测/指标 JSON、显存与耗时审计日志、Table 1 & Table 2 |
-| **全体成员（报告整合与独立复核）** | 撰写统一五节正文（严格 3–5 页）、逐项核对 PDF 数字与 `outputs/metrics/*.json` 完全一致、签署独立贡献声明与 AI 使用声明 | 最终提交包 `CS482_GroupX_LowAltitudeAirspaceGrid.pdf` |
+| **全体成员（报告整合与独立复核）** | 撰写统一五节正文（严格 3–5 页）、逐项核对 PDF 数字与 `outputs/metrics/*.json` 完全一致、签署独立贡献声明与 AI 使用声明 | 最终提交包 `CS482_Group6_LowAltitudeAirspaceGrid.pdf` |
 
 ## 7. 学术诚信、开源许可与 AI 使用声明规范
 1. **数据与模型开源合规：** 严格遵循美国 FAA 公共领域数据条款、CMU AirLab `TrajAir`（Figshare CC-BY 4.0）、OpenStreetMap（ODbL）、Open-Meteo（CC-BY 4.0）以及 `Qwen/Qwen3.8-27B`（Apache-2.0）、`amazon/chronos-2`（Apache-2.0）、`microsoft/deberta-v3-base`（MIT）许可协议，在报告参考文献与 `data_provenance.json` 中完整标注检索日期、版本号与 `SHA-256` 校验值。

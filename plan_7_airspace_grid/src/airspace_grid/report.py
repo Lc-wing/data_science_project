@@ -1266,7 +1266,7 @@ _COVER = r"""
 \vspace*{1.2cm}
 {\large CS482 Data Science --- Group Project Final Report\par}
 \vspace{0.6cm}
-{\large Group [X]\par}
+{\large Group 6\par}
 \vspace{0.7cm}
 {\LARGE\bfseries Predicting and Managing Low-Altitude Airspace Route Grids:\\
 FAA LAANC Ceiling Cliffs, TrajAir 3D Traffic, and Insights for the
@@ -1276,16 +1276,19 @@ Hengqin--Macao Cross-Border Low-Altitude Economy\par}
 LLM Conflict Diagnosis with Counterfactual Corridor Management\par}
 \vspace{1.1cm}
 {\small
+\begin{adjustbox}{max width=\textwidth}
 \begin{tabular}{ll}
 \toprule
 \textbf{Group member} & \textbf{Role} \\
 \midrule
-Member 1 (ID: XXXXXXX) & Data engineering, grids and freeze \\
-Member 2 (ID: XXXXXXX) & Spatial and panel econometrics \\
-Member 3 (ID: XXXXXXX) & Machine learning, calibration and explainability \\
-Member 4 (ID: XXXXXXX) & Deep learning, LLM fine-tuning and management simulation \\
+Changshuo Li (Leader, ID: 1240000787) &
+  Project coordination, 3D grids, DL/LLM fine-tuning and audit \\
+Mingyang Wu (ID: 1240014957) & Data acquisition, FAA/ASOS parsing and spatial/panel econometrics \\
+Yanmao Jiang (ID: 1240033328) &
+  LightGBM/TreeSHAP, 3D corridor management and Hengqin--Macao transfer \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 }
 \vspace{1.0cm}
 
@@ -1516,18 +1519,21 @@ _BACK = r"""
 
 \section*{Contribution Statement}
 \begin{itemize}\setlength{\itemsep}{2pt}
-\item \textbf{Member 1 (ID: XXXXXXX):} data acquisition (FAA UASFM, UAS Sightings, TrajAir,
-Open-Meteo, Hengqin--Macao layers), 3D voxelization, H3 grid construction, SHA-256 freeze and
-Figure~\ref{fig:one}.
-\item \textbf{Member 2 (ID: XXXXXXX):} Moran's $I$, negative-binomial and logit GLMs, cell-FE
-Poisson with Driscoll--Kraay errors, Holm families and Table~\ref{tab:one}.
-\item \textbf{Member 3 (ID: XXXXXXX):} LightGBM forecasting, Val OOF calibration, TreeSHAP,
-HLN-DM evaluation and Figure~\ref{fig:two}.
-\item \textbf{Member 4 (ID: XXXXXXX):} ST-GATv2, Chronos-2, DeBERTa-v3 and \llmid{} QLoRA
-pipelines on the remote \rtx{} GPU, counterfactual P0/P1/P2 management, Hengqin--Macao stress
-test, Table~\ref{tab:two} and the automated report audit.
+\item \textbf{Changshuo Li (Group Leader, ID: 1240000787):} project design and coordination,
+KBTP 3D route-grid voxelization and SHA-256 freeze, \llmid{} QLoRA, ST-GATv2, Chronos-2
+and DeBERTa-v3 training on the remote \rtx{} GPU, Val OOF meta-fusion, Table~\ref{tab:two}
+and the automated 9-gate report audit.
+\item \textbf{Mingyang Wu (ID: 1240014957):} multi-source data acquisition and Day-1 gap audit
+(FAA UASFM, FY20--FY26 UAS Sightings, TrajAir, KBTP ASOS, Open-Meteo and OSM), non-leaky FAA
+narrative parser and 240-row gold audit, Moran's $I$, airport-clustered NB/logit GLMs, cell-FE
+Poisson QMLE with Driscoll--Kraay errors, Holm families, Figure~\ref{fig:one} and
+Table~\ref{tab:one}.
+\item \textbf{Yanmao Jiang (ID: 1240033328):} global LightGBM flow and hazard models, 4-block
+Val OOF probability calibration, Train-background TreeSHAP and HLN-DM tests, counterfactual
+P0/P1/P2 3D A$^*$ rerouting and slot-holding Pareto engine, Hengqin--Macao H3 two-tier
+monsoon stress test, Figure~\ref{fig:two} and manuscript review.
 \end{itemize}
-Placeholder names, IDs and responsibilities must be replaced by the group before submission.
+All three Group 6 members reviewed and verified the code, empirical outputs and final manuscript.
 
 \section*{AI Usage Declaration}
 \textbf{Tools and purposes.} The Antigravity coding agent (Google Gemini) was used for code
