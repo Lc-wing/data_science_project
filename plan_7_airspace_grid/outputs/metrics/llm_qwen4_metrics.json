@@ -1,0 +1,320 @@
+{
+  "model_id": "/root/autodl-tmp/models/Qwen3.8-27B",
+  "revision": "unknown",
+  "loader_kind": "image_text_to_text",
+  "precision_mode": "bnb_nf4_bf16",
+  "fallback_reason": null,
+  "max_memory": {
+    "0": "80GiB",
+    "cpu": "140GiB"
+  },
+  "lora_r": 16,
+  "lora_alpha": 32,
+  "lora_dropout": 0.05,
+  "lora_target_count": 496,
+  "trainable_params": 116727808,
+  "total_loaded_params": 15298178288,
+  "gpu_name": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+  "gpu_vram_gb": 94.97,
+  "peak_vram_gb": 20.57,
+  "faa_train_rows_used": 6684,
+  "faa_json_sft_rows_used": 7004,
+  "faa_epoch_losses": [
+    0.23346428939348665
+  ],
+  "faa_sft_epoch_losses": [
+    0.00924110601243077
+  ],
+  "faa_fy26_holdout_metrics": {
+    "zero_shot": {
+      "pr_auc": 0.7940418331676851,
+      "roc_auc": 0.9099042593656678,
+      "brier": 0.046193264510463204,
+      "ece_10bin": 0.02655520188276592,
+      "f1_at_05": 0.7935222672064778
+    },
+    "qlora": {
+      "pr_auc": 0.9357726585454298,
+      "roc_auc": 0.9669480346058287,
+      "brier": 0.01914536358422675,
+      "ece_10bin": 0.004989223431421225,
+      "f1_at_05": 0.9196428571428571
+    }
+  },
+  "faa_gold_240_zero_shot": {
+    "all_240": {
+      "n_rows": 240,
+      "exceeds_400ft": {
+        "precision": 0.9852941176470589,
+        "recall": 0.7204301075268817,
+        "f1": 0.8322981366459627,
+        "accuracy": 0.775,
+        "support_pos": 186,
+        "pred_pos": 136,
+        "n_rows": 240
+      },
+      "is_approach_departure": {
+        "precision": 0.6511627906976745,
+        "recall": 0.9333333333333333,
+        "f1": 0.7671232876712328,
+        "accuracy": 0.9291666666666667,
+        "support_pos": 30,
+        "pred_pos": 43,
+        "n_rows": 240
+      },
+      "is_close_or_evasive": {
+        "precision": 0.8210526315789474,
+        "recall": 0.7959183673469388,
+        "f1": 0.8082901554404145,
+        "accuracy": 0.8458333333333333,
+        "support_pos": 98,
+        "pred_pos": 95,
+        "n_rows": 240
+      },
+      "macro_f1_3task": 0.8025705265858699,
+      "uas_altitude_mae_ft": 142.7556818181818,
+      "masked_text_leak_count": 0
+    },
+    "train_80": {
+      "n_rows": 80,
+      "exceeds_400ft": {
+        "precision": 0.9583333333333334,
+        "recall": 0.8070175438596491,
+        "f1": 0.8761904761904762,
+        "accuracy": 0.8375,
+        "support_pos": 57,
+        "pred_pos": 48,
+        "n_rows": 80
+      },
+      "is_approach_departure": {
+        "precision": 0.7407407407407407,
+        "recall": 0.9523809523809523,
+        "f1": 0.8333333333333334,
+        "accuracy": 0.9,
+        "support_pos": 21,
+        "pred_pos": 27,
+        "n_rows": 80
+      },
+      "is_close_or_evasive": {
+        "precision": 0.7804878048780488,
+        "recall": 0.9142857142857143,
+        "f1": 0.8421052631578947,
+        "accuracy": 0.85,
+        "support_pos": 35,
+        "pred_pos": 41,
+        "n_rows": 80
+      },
+      "macro_f1_3task": 0.8505430242272348,
+      "uas_altitude_mae_ft": 95.41666666666667,
+      "masked_text_leak_count": 0
+    },
+    "val_80": {
+      "n_rows": 80,
+      "exceeds_400ft": {
+        "precision": 1.0,
+        "recall": 0.6666666666666666,
+        "f1": 0.8,
+        "accuracy": 0.725,
+        "support_pos": 66,
+        "pred_pos": 44,
+        "n_rows": 80
+      },
+      "is_approach_departure": {
+        "precision": 0.625,
+        "recall": 1.0,
+        "f1": 0.7692307692307693,
+        "accuracy": 0.9625,
+        "support_pos": 5,
+        "pred_pos": 8,
+        "n_rows": 80
+      },
+      "is_close_or_evasive": {
+        "precision": 0.8148148148148148,
+        "recall": 0.8148148148148148,
+        "f1": 0.8148148148148148,
+        "accuracy": 0.875,
+        "support_pos": 27,
+        "pred_pos": 27,
+        "n_rows": 80
+      },
+      "macro_f1_3task": 0.7946818613485281,
+      "uas_altitude_mae_ft": 25.0,
+      "masked_text_leak_count": 0
+    },
+    "test": {
+      "n_rows": 80,
+      "exceeds_400ft": {
+        "precision": 1.0,
+        "recall": 0.6984126984126984,
+        "f1": 0.822429906542056,
+        "accuracy": 0.7625,
+        "support_pos": 63,
+        "pred_pos": 44,
+        "n_rows": 80
+      },
+      "is_approach_departure": {
+        "precision": 0.375,
+        "recall": 0.75,
+        "f1": 0.5,
+        "accuracy": 0.925,
+        "support_pos": 4,
+        "pred_pos": 8,
+        "n_rows": 80
+      },
+      "is_close_or_evasive": {
+        "precision": 0.8888888888888888,
+        "recall": 0.6666666666666666,
+        "f1": 0.7619047619047619,
+        "accuracy": 0.8125,
+        "support_pos": 36,
+        "pred_pos": 27,
+        "n_rows": 80
+      },
+      "macro_f1_3task": 0.694778222815606,
+      "uas_altitude_mae_ft": 309.48275862068965,
+      "masked_text_leak_count": 0
+    }
+  },
+  "faa_gold_240_qlora": {
+    "all_240": {
+      "n_rows": 240,
+      "exceeds_400ft": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "accuracy": 1.0,
+        "support_pos": 186,
+        "pred_pos": 186,
+        "n_rows": 240
+      },
+      "is_approach_departure": {
+        "precision": 0.9,
+        "recall": 0.9,
+        "f1": 0.9,
+        "accuracy": 0.975,
+        "support_pos": 30,
+        "pred_pos": 30,
+        "n_rows": 240
+      },
+      "is_close_or_evasive": {
+        "precision": 1.0,
+        "recall": 0.7653061224489796,
+        "f1": 0.8670520231213873,
+        "accuracy": 0.9041666666666667,
+        "support_pos": 98,
+        "pred_pos": 75,
+        "n_rows": 240
+      },
+      "macro_f1_3task": 0.9223506743737957,
+      "uas_altitude_mae_ft": 2.202643171806167,
+      "masked_text_leak_count": 0
+    },
+    "train_80": {
+      "n_rows": 80,
+      "exceeds_400ft": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "accuracy": 1.0,
+        "support_pos": 57,
+        "pred_pos": 57,
+        "n_rows": 80
+      },
+      "is_approach_departure": {
+        "precision": 0.9047619047619048,
+        "recall": 0.9047619047619048,
+        "f1": 0.9047619047619048,
+        "accuracy": 0.95,
+        "support_pos": 21,
+        "pred_pos": 21,
+        "n_rows": 80
+      },
+      "is_close_or_evasive": {
+        "precision": 1.0,
+        "recall": 0.8857142857142857,
+        "f1": 0.9393939393939394,
+        "accuracy": 0.95,
+        "support_pos": 35,
+        "pred_pos": 31,
+        "n_rows": 80
+      },
+      "macro_f1_3task": 0.948051948051948,
+      "uas_altitude_mae_ft": 6.944444444444445,
+      "masked_text_leak_count": 0
+    },
+    "val_80": {
+      "n_rows": 80,
+      "exceeds_400ft": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "accuracy": 1.0,
+        "support_pos": 66,
+        "pred_pos": 66,
+        "n_rows": 80
+      },
+      "is_approach_departure": {
+        "precision": 0.8333333333333334,
+        "recall": 1.0,
+        "f1": 0.9090909090909091,
+        "accuracy": 0.9875,
+        "support_pos": 5,
+        "pred_pos": 6,
+        "n_rows": 80
+      },
+      "is_close_or_evasive": {
+        "precision": 1.0,
+        "recall": 0.7777777777777778,
+        "f1": 0.875,
+        "accuracy": 0.925,
+        "support_pos": 27,
+        "pred_pos": 21,
+        "n_rows": 80
+      },
+      "macro_f1_3task": 0.9280303030303031,
+      "uas_altitude_mae_ft": 0.0,
+      "masked_text_leak_count": 0
+    },
+    "test": {
+      "n_rows": 80,
+      "exceeds_400ft": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "accuracy": 1.0,
+        "support_pos": 63,
+        "pred_pos": 63,
+        "n_rows": 80
+      },
+      "is_approach_departure": {
+        "precision": 1.0,
+        "recall": 0.75,
+        "f1": 0.8571428571428571,
+        "accuracy": 0.9875,
+        "support_pos": 4,
+        "pred_pos": 3,
+        "n_rows": 80
+      },
+      "is_close_or_evasive": {
+        "precision": 1.0,
+        "recall": 0.6388888888888888,
+        "f1": 0.7796610169491526,
+        "accuracy": 0.8375,
+        "support_pos": 36,
+        "pred_pos": 23,
+        "n_rows": 80
+      },
+      "macro_f1_3task": 0.8789346246973366,
+      "uas_altitude_mae_ft": 0.0,
+      "masked_text_leak_count": 0
+    }
+  },
+  "utm_train_rows_used": 12000,
+  "utm_train_rows_total": 44240,
+  "utm_val_active_rows": 13101,
+  "utm_test_active_rows": 14016,
+  "utm_epoch_losses": [
+    0.5560899013479551
+  ],
+  "elapsed_sec": 15228.27
+}

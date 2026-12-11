@@ -1,0 +1,152 @@
+{
+  "model_id": "microsoft/deberta-v3-base",
+  "revision": "unknown",
+  "param_count": 184130309,
+  "train_rows": 6684,
+  "val_rows": 1931,
+  "test_rows_fy26": 1790,
+  "fy26_holdout_conflict_metrics": {
+    "n_rows": 1790,
+    "pr_auc": 0.9019743554916725,
+    "roc_auc": 0.9440096684822048,
+    "brier": 0.019674390649652013,
+    "ece_10bin": 0.004205723402907229,
+    "f1_at_05": 0.9175946547884187,
+    "val_temperature_close_evasive": 0.8651974022228408
+  },
+  "gold_240_summary": {
+    "all_240": {
+      "n_rows": 240,
+      "exceeds_400ft": {
+        "precision": 0.9736842105263158,
+        "recall": 0.9946236559139785,
+        "f1": 0.9840425531914894,
+        "accuracy": 0.975,
+        "support_pos": 186,
+        "pred_pos": 190,
+        "n_rows": 240
+      },
+      "is_approach_departure": {
+        "precision": 0.84,
+        "recall": 0.7,
+        "f1": 0.7636363636363637,
+        "accuracy": 0.9458333333333333,
+        "support_pos": 30,
+        "pred_pos": 25,
+        "n_rows": 240
+      },
+      "is_close_or_evasive": {
+        "precision": 1.0,
+        "recall": 0.7755102040816326,
+        "f1": 0.8735632183908046,
+        "accuracy": 0.9083333333333333,
+        "support_pos": 98,
+        "pred_pos": 76,
+        "n_rows": 240
+      },
+      "macro_f1_3task": 0.8737473784062192,
+      "uas_altitude_mae_ft": 1205.352422907489,
+      "masked_text_leak_count": 0
+    },
+    "train_80": {
+      "n_rows": 80,
+      "exceeds_400ft": {
+        "precision": 0.9491525423728814,
+        "recall": 0.9824561403508771,
+        "f1": 0.9655172413793104,
+        "accuracy": 0.95,
+        "support_pos": 57,
+        "pred_pos": 59,
+        "n_rows": 80
+      },
+      "is_approach_departure": {
+        "precision": 0.8666666666666667,
+        "recall": 0.6190476190476191,
+        "f1": 0.7222222222222222,
+        "accuracy": 0.875,
+        "support_pos": 21,
+        "pred_pos": 15,
+        "n_rows": 80
+      },
+      "is_close_or_evasive": {
+        "precision": 1.0,
+        "recall": 0.8857142857142857,
+        "f1": 0.9393939393939394,
+        "accuracy": 0.95,
+        "support_pos": 35,
+        "pred_pos": 31,
+        "n_rows": 80
+      },
+      "macro_f1_3task": 0.8757111343318241,
+      "uas_altitude_mae_ft": 1607.2916666666667,
+      "masked_text_leak_count": 0
+    },
+    "val_80": {
+      "n_rows": 80,
+      "exceeds_400ft": {
+        "precision": 0.9850746268656716,
+        "recall": 1.0,
+        "f1": 0.9924812030075187,
+        "accuracy": 0.9875,
+        "support_pos": 66,
+        "pred_pos": 67,
+        "n_rows": 80
+      },
+      "is_approach_departure": {
+        "precision": 0.8333333333333334,
+        "recall": 1.0,
+        "f1": 0.9090909090909091,
+        "accuracy": 0.9875,
+        "support_pos": 5,
+        "pred_pos": 6,
+        "n_rows": 80
+      },
+      "is_close_or_evasive": {
+        "precision": 1.0,
+        "recall": 0.8148148148148148,
+        "f1": 0.8979591836734694,
+        "accuracy": 0.9375,
+        "support_pos": 27,
+        "pred_pos": 22,
+        "n_rows": 80
+      },
+      "macro_f1_3task": 0.9331770985906324,
+      "uas_altitude_mae_ft": 1021.025641025641,
+      "masked_text_leak_count": 0
+    },
+    "test": {
+      "n_rows": 80,
+      "exceeds_400ft": {
+        "precision": 0.984375,
+        "recall": 1.0,
+        "f1": 0.9921259842519685,
+        "accuracy": 0.9875,
+        "support_pos": 63,
+        "pred_pos": 64,
+        "n_rows": 80
+      },
+      "is_approach_departure": {
+        "precision": 0.75,
+        "recall": 0.75,
+        "f1": 0.75,
+        "accuracy": 0.975,
+        "support_pos": 4,
+        "pred_pos": 4,
+        "n_rows": 80
+      },
+      "is_close_or_evasive": {
+        "precision": 1.0,
+        "recall": 0.6388888888888888,
+        "f1": 0.7796610169491526,
+        "accuracy": 0.8375,
+        "support_pos": 36,
+        "pred_pos": 23,
+        "n_rows": 80
+      },
+      "macro_f1_3task": 0.8405956670670404,
+      "uas_altitude_mae_ft": 1016.2337662337662,
+      "masked_text_leak_count": 0
+    }
+  },
+  "elapsed_sec": 68.11
+}

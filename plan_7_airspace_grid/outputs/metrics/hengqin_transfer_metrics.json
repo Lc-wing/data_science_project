@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "section": "3.4_hengqin_macao_transfer",
-  "generated_at_utc": "2026-12-10T09:57:59+00:00",
+  "generated_at_utc": "2026-12-11T12:21:46+00:00",
   "synoptic_wind_caveat": "Methodological boundary (00_review_report.md Issue C5): Open-Meteo Archive 2024-2025 10 m and 100 m hourly winds represent regional synoptic reanalysis (~9-25 km ERA5-Land/IFS grid) rather than sub-kilometer urban street-canyon anemometer observations, and commercial multi-UAS flight logs in Hengqin-Macao are non-public. Layer 3 results therefore represent a parametric two-tier governance and monsoon capacity stress-test combining real VMMC Runway 16/34 and Outer Harbour Heliport protection surfaces, OSM building morphology, synoptic monsoon/typhoon wind percentiles (p50/p90/p99), and KBTP-calibrated H1b wind sensitivities.",
   "grid_summary": {
     "total_3d_cells": 672,
