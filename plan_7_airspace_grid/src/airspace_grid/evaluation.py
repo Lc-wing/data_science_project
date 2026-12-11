@@ -10,14 +10,23 @@ import numpy as np
 from numpy.typing import ArrayLike
 from scipy import stats
 
+# Single prediction floor shared by every Poisson-deviance score in the project (CPU benchmark,
+# GPU ablation table, ST-GATv2 / Chronos early stopping). A zero-flow forecast (e.g. persistence)
+# has an unbounded unit deviance wherever y > 0, so the floor fixes its penalty; all model
+# comparisons must use the same value or the persistence baseline is not comparable across tables.
+POISSON_MU_FLOOR: float = 1e-6
+
 
 def poisson_deviance_losses(
     y: ArrayLike,
     mu: ArrayLike,
     *,
-    eps: float = 1e-9,
+    eps: float = POISSON_MU_FLOOR,
 ) -> np.ndarray:
-    """Compute per-observation unit Poisson deviance losses `2 * (y * log(y / mu) - (y - mu))`."""
+    """Compute per-observation unit Poisson deviance losses `2 * (y * log(y / mu) - (y - mu))`.
+
+    Predictions are floored at `eps` (default `POISSON_MU_FLOOR`) wherever `y > 0`.
+    """
     y_arr = np.asarray(y, dtype=np.float64).ravel()
     mu_arr = np.asarray(mu, dtype=np.float64).ravel()
     if y_arr.shape != mu_arr.shape:
@@ -42,7 +51,7 @@ def poisson_deviance(
     y: ArrayLike,
     mu: ArrayLike,
     *,
-    eps: float = 1e-9,
+    eps: float = POISSON_MU_FLOOR,
 ) -> float:
     """Compute mean unit Poisson deviance across all observations."""
     return float(np.mean(poisson_deviance_losses(y, mu, eps=eps)))

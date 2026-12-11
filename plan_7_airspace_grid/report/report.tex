@@ -45,7 +45,7 @@
 \vspace*{1.2cm}
 {\large CS482 Data Science --- Group Project Final Report\par}
 \vspace{0.6cm}
-{\large Group 6\par}
+{\large Group 7\par}
 \vspace{0.7cm}
 {\LARGE\bfseries Predicting and Managing Low-Altitude Airspace Route Grids:\\
 FAA LAANC Ceiling Cliffs, TrajAir 3D Traffic, and Insights for the
@@ -109,8 +109,8 @@ crosswind, gust excess and neighbour inflow are associated with higher route-gri
 co-occupancy conflicts (null or sign-reversed findings reported as observed). \textbf{H2}:
 machine-learning, graph and language models beat persistence and panel GLM baselines on
 chronologically held-out days. \textbf{H3}: forecast-triggered dynamic grid management (P2)
-outperforms an unmanaged replay (P0) and a static template (P1). All estimates are associations or
-counterfactual simulations; we make no causal claims.
+cuts simulated co-occupancy versus an unmanaged replay (P0) and a static template (P1). All
+estimates are associations or counterfactual simulations; we make no causal claims.
 
 \section{Data Collection and Preparation}
 \textbf{Static airspace.} We downloaded all FAA UAS Facility Map cells (925 airports,
@@ -197,12 +197,11 @@ protection, Tier-2 flexible split corridors elsewhere, stress-tested at seasonal
 winds.
 
 \begin{table}[t]
-\centering\small
+\centering\small\setlength{\tabcolsep}{4pt}
 \caption{FAA narrative extraction benchmark (panel A, manually audited gold rows) and H1a/H1b
 association estimates (panel B; H1a cluster-robust by airport, H1b Driscoll--Kraay;
 $p_{\mathrm{Holm}}$ within each pre-registered confirmatory family; standardized FAA regressors).}
 \label{tab:one}
-\begin{adjustbox}{max width=\textwidth}
 \begin{tabular}{llcccc}
 \toprule
 \multicolumn{6}{l}{\textit{A. FAA narrative extraction (F1 per field; masked pre-outcome text)}}\\
@@ -215,10 +214,8 @@ DeBERTa-v3-base fine-tuned & Test & 0.992 & 0.750 & 0.780 & 0.841 \\
 \llmshort{} QLoRA & Test & 1.000 & 0.857 & 0.780 & 0.879 \\
 \bottomrule
 \end{tabular}
-\end{adjustbox}
 
 \vspace{3pt}
-\begin{adjustbox}{max width=\textwidth}
 \begin{tabular}{lcccc}
 \toprule
 \multicolumn{5}{l}{\textit{B. Association estimates (non-causal)}}\\
@@ -234,14 +231,13 @@ H1b FE-Poisson: conflict $\sim$ $|$crosswind$|$ (IRR) & 0.989 & [0.889, 1.099] &
 H1b FE-Poisson: conflict $\sim$ gust excess (IRR) & 0.804 & [0.658, 0.983] & 0.034 & 0.101 \\
 \bottomrule
 \end{tabular}
-\end{adjustbox}
 \end{table}
 
 
 \section{Method Evaluation}
 \textbf{Forecast accuracy.} On the full Test grid (321,640 cell-windows,
 540 conflict events), LightGBM attained a Poisson deviance of
-0.2074 versus 0.2139 for the panel GLM and 1.2854 for
+0.2074 versus 0.2139 for the panel GLM and 0.8643 for
 persistence; both differences were significant after Holm adjustment ($p_{\mathrm{Holm}}$
 \mbox{\textless{}0.001} and \mbox{\textless{}0.001}; 8 tests). For the conflict hazard,
 however, calibrated LightGBM did not beat the GLM: PR-AUC was 0.133
@@ -254,7 +250,7 @@ ECE from 0.00062 to 0.00040 (Figure~\ref{fig:two}a).
 \textbf{Explainability.} TreeSHAP attributes 29.2\% of flow importance to the
 Train-period cell mean flow and 52.9\% of hazard importance to the cell's Train
 conflict rate, so the forecasts mostly encode where traffic recurs rather than weather.
-\textbf{GPU arms.} The 10M-parameter ST-GATv2 reached a full-grid deviance of 0.1850 (LightGBM 0.2074; HLN-DM $p_{\mathrm{Holm}}$=\mbox{\textless{}0.001}) with empirical coverage 0.113 of its nominal 80\% interval. Zero-shot Chronos-2 scored 0.3477. Adding QLoRA \llmshort{} conflict scores gave a PR-AUC of 0.138 (zero-shot 0.131). The Val OOF meta-fusion reached a PR-AUC of 0.186 (Brier HLN-DM $p_{\mathrm{Holm}}$=0.107).
+\textbf{GPU arms.} The 10M-parameter ST-GATv2 gave the best flow point forecasts, with a full-grid deviance of 0.1850 (LightGBM 0.2074; HLN-DM $p_{\mathrm{Holm}}$=\mbox{\textless{}0.001}), but its nominal 80\% interval covered only 0.113 of active-corridor observations, i.e.\ it is severely under-covered (zero-shot Chronos-2: 0.858). Chronos-2 point forecasts were weaker (deviance 0.3477). Adding QLoRA \llmshort{} conflict scores gave a PR-AUC of 0.138 (zero-shot 0.131). The Val OOF meta-fusion had the highest PR-AUC point estimate (0.186), but its Brier-score gain over LightGBM was not significant (HLN-DM $p_{\mathrm{Holm}}$=0.107).
 \textbf{Validity checks.} Splits are chronological with zero day overlap, scalers and cell priors
 use Train only, management forecasts use only information available one window earlier, and the
 freeze manifest is re-verified by every script; the FAA extraction masks outcome sentences and was
@@ -271,45 +267,44 @@ stress in the 60--120\,m band (orange outline: cross-border corridor).}
 \end{figure}
 
 \begin{table}[t]
-\centering\small
-\caption{Unified KBTP Test comparison (panel A; next-window flow and conflict hazard; day-block
-bootstrap 95\% CIs) and counterfactual management outcomes (panel B; Test replay with $\tau$ tuned
-on Val). Dev.\ = mean Poisson deviance; Cov.\ = active-corridor coverage of the nominal 80\%
-interval.}
+\centering\small\setlength{\tabcolsep}{4pt}
+\caption{Unified KBTP Test comparison (panel A; day-block bootstrap 95\% CIs) and simulated
+management outcomes (panel B; replay of the same Test tracks, $\tau$ tuned on Val). Every deviance
+row uses the same scorer and prediction floor. Dev.\ = mean Poisson deviance; Cov.\ =
+active-corridor coverage of the nominal 80\% interval. Co-occ.\ = 60-second slots with two or more
+aircraft in one voxel; Overload = 15-minute cell-windows above the cell's static capacity; Delay
+is averaged over all flights or over held flights only.}
 \label{tab:two}
-\begin{adjustbox}{max width=\textwidth}
-\begin{tabular}{lcccccc}
+\begin{tabular}{lccccc}
 \toprule
-\multicolumn{7}{l}{\textit{A. H2 forecasting (full grid vs.\ active corridor)}}\\
-Model & Dev.\ full & Dev.\ active & PR-AUC full [95\% CI] & PR-AUC active & ECE & Cov. \\
+\multicolumn{6}{l}{\textit{A. H2 forecasting (full grid unless stated)}}\\
+Model & Dev.\ full & Dev.\ active & PR-AUC [95\% CI] & ECE & Cov. \\
 \midrule
-Persistence & 1.2854 & 4.3091 & 0.097 [0.046, 0.161] & 0.103 & 0.00066 & -- \\
-Panel GLM (cell FE) & 0.2139 & 0.6400 & 0.139 [0.068, 0.215] & 0.146 & 0.00044 & -- \\
-Calibrated LightGBM & 0.2074 & 0.6278 & 0.133 [0.079, 0.180] & 0.140 & 0.00040 & -- \\
-3D ST-GATv2 (1M, five seeds) & 0.1864 & 0.5914 & 0.171 [0.079, 0.279] & 0.179 & 0.00017 & -- \\
-3D ST-GATv2 (10M, five seeds) & 0.1850 & 0.5894 & 0.184 [0.086, 0.292] & 0.194 & 0.00017 & 0.113 \\
-Chronos-2 (zero-shot) & 0.3477 & 1.5002 & -- & -- & -- & 0.858 \\
-LightGBM + \llmshort{} zero-shot & -- & -- & 0.131 [0.079, 0.176] & 0.137 & 0.00030 & -- \\
-LightGBM + \llmshort{} QLoRA & -- & -- & 0.138 [0.080, 0.187] & 0.144 & 0.00034 & -- \\
-Val OOF Meta-Fusion & 0.1873 & 0.5887 & 0.186 [0.089, 0.289] & 0.195 & 0.00014 & 0.113 \\
+Persistence & 0.8643 & 2.9815 & 0.097 [0.046, 0.161] & 0.00066 & -- \\
+Panel GLM (cell FE) & 0.2139 & 0.6400 & 0.139 [0.068, 0.215] & 0.00044 & -- \\
+Calibrated LightGBM & 0.2074 & 0.6278 & 0.133 [0.079, 0.180] & 0.00040 & -- \\
+3D ST-GATv2 (1M, five seeds) & 0.1864 & 0.5914 & 0.171 [0.079, 0.279] & 0.00017 & -- \\
+3D ST-GATv2 (10M, five seeds) & 0.1850 & 0.5894 & 0.184 [0.086, 0.292] & 0.00017 & 0.113 \\
+Chronos-2 (zero-shot) & 0.3477 & 1.5002 & -- & -- & 0.858 \\
+LightGBM + \llmshort{} zero-shot & -- & -- & 0.131 [0.079, 0.176] & 0.00030 & -- \\
+LightGBM + \llmshort{} QLoRA & -- & -- & 0.138 [0.080, 0.187] & 0.00034 & -- \\
+Val OOF Meta-Fusion & 0.1873 & 0.5887 & 0.186 [0.089, 0.289] & 0.00014 & 0.113 \\
 \bottomrule
 \end{tabular}
-\end{adjustbox}
 
 \vspace{3pt}
-\begin{adjustbox}{max width=\textwidth}
-\begin{tabular}{lcccccc}
+\begin{tabular}{lccccccc}
 \toprule
-\multicolumn{7}{l}{\textit{B. H3 counterfactual management (Test flights)}}\\
-Policy & Conflict slots & Reduction \% [95\% CI] & Detour \% & Delay (s) & Held \% & Rerouted \% \\
+\multicolumn{8}{l}{\textit{B. H3 simulated management (Test replay)}}\\
+ & Co-occ. & Reduction \% & Overload & Detour & Delay, all & Held & Delay, held \\
+Policy & slots & [95\% CI] & windows & \% & flights (s) & \% & flights (s) \\
 \midrule
-P0 observed (unmanaged) & 670 & -- & -- & -- & -- & -- \\
-P1 static LAANC-style template & 521 & 22.2 [10.4, 31.7] & 9.2 & 0.0 & 0.0 & 76.0 \\
-P2 predictive dynamic grid (LightGBM) & 80 & 88.1 [82.5, 95.0] & 10.2 & 14.0 & 14.3 & 87.9 \\
-P2 predictive dynamic grid (meta-fused) & 63 & 90.6 [84.4, 97.4] & 9.8 & 14.0 & 14.3 & 89.9 \\
+P0 unmanaged replay & 670 & -- & 1,007 & -- & -- & -- & -- \\
+P1 static template & 521 & 22.2 [10.4, 31.7] & 405 & 9.2 & 0.0 & 0.0 & -- \\
+P2 dynamic (LightGBM) & 80 & 88.1 [82.5, 95.0] & 778 & 10.2 & 14.0 & 14.3 & 98.3 \\
+P2 dynamic (meta-fused) & 63 & 90.6 [84.4, 97.4] & 579 & 9.8 & 14.0 & 14.3 & 98.3 \\
 \bottomrule
 \end{tabular}
-\end{adjustbox}
 \end{table}
 
 
@@ -333,33 +328,39 @@ without surviving Holm adjustment ($p_{\mathrm{Holm}}$=0.101). Supporting the
 traffic-coupling part of H1b, neighbour inflow was positively associated with flow (IRR
 1.232), and conflicts concentrated in the lowest band (bands from 350\,m upward had
 conflict IRR 0.043).
-\textbf{H2 (forecasting):} LightGBM improves flow deviance over the GLM, while the Val OOF meta-fusion arm reaches a Test PR-AUC of 0.186 (10M ST-GATv2 deviance 0.1850) with Brier HLN-DM $p_{\mathrm{Holm}}$=0.107 against LightGBM. Rare conflicts still recur in a few low-altitude voxels, so gains from deep-learning and LLM fusion are judged strictly by held-out Test evidence.
-\textbf{H3 is supported in simulation.} P2-LGBM removed
-88.1\% of conflict slots (95\% CI
-[82.5, 95.0] over 16 active days) versus
+\textbf{H2 (forecasting):} Point and interval forecasts disagree. The 10M ST-GATv2 is the most accurate flow point forecaster, yet its intervals are far too narrow, and the meta-fusion's top PR-AUC (0.186) is not a significant improvement ($p_{\mathrm{Holm}}$=0.107). We therefore do not claim that deep-learning or LLM arms improve conflict prediction; rare conflicts recur in a few low-altitude voxels that a cell prior already ranks well.
+\textbf{H3 is supported for simulated co-occupancy, with trade-offs.} In a replay of the same
+historical tracks (one airport, 16 active Test days), P2-LGBM removed
+88.1\% of simulated co-occupancy slots (95\% CI
+[82.5, 95.0]) versus
 22.2\% [10.4, 31.7] for P1, at a similar mean
-detour (10.2\% vs.\ 9.2\%) plus a
-mean entry delay of 14.0\,s with 14.3\% of flights
-held (Table~\ref{tab:two}, Figure~\ref{fig:one}c). Using meta-fused forecasts, P2-GPU achieved a 90.6\% reduction [84.4, 97.4] at 9.8\% detour and 14.0\,s delay.
-\textbf{Insights for Hengqin--Macao.} Of 477 authorizable 3D cells, the cross-border
-corridor (15 hexagons) benefits most from splitting traffic into two vertical
-layers: in the winter-monsoon p90 scenario, simulated capacity rose by 126.6\% and
-conflict stress fell by 73.0\%, but at summer-typhoon p99 gusts
-100\% of corridor hexagons would have to be curtailed. A practical design is
-therefore two-tier: static caps in the 61 VMMC-controlled hexagons, and
-forecast-triggered layered corridors elsewhere that are suspended under extreme gusts.
-\textbf{Implications for regulators.} Taken together, the results suggest that static ceiling
-maps are a reasonable baseline for where drones may fly, but they say little about when
-conflicts arise; that information sits in short-horizon traffic recurrence, which even simple
-calibrated forecasts can exploit. A route-grid authority could therefore keep LAANC-style static
-caps as the safety floor and add a forecast layer that holds or reroutes only the flights entering
-cells with elevated predicted risk, publishing the threshold and its detour and delay budgets so
-that operators can audit the trade-off.
+detour (10.2\% vs.\ 9.2\%). The gain
+is not free: P2-LGBM left 778 overloaded cell-windows against 405
+under P1 (P0: 1,007), and while the mean delay over all flights was
+14.0\,s, the 14.3\% of flights that were held waited
+98.3\,s on average (maximum 180\,s;
+Table~\ref{tab:two}, Figure~\ref{fig:one}c). With meta-fused forecasts, P2-GPU removed 90.6\% [84.4, 97.4] of simulated co-occupancy slots at 9.8\% detour, with 579 overloaded cell-windows.
+\textbf{Insights for Hengqin--Macao.} Of the 477 3D cells that pass this study's spatial
+screening, the cross-border corridor (15 hexagons) gains most from splitting traffic
+into two vertical layers: in the winter-monsoon p90 scenario, simulated capacity rose by
+126.6\% and conflict stress fell by 73.0\%. At summer-typhoon p99
+gusts, all (100\%) corridor hexagons trigger the model's curtailment condition,
+although the split corridor still retains 4.31 simulated slots per 15 minutes.
+The simulation thus supports a two-tier design: static caps in the 61
+VMMC-controlled hexagons and forecast-triggered layered corridors elsewhere. Suspending corridors
+under extreme gusts is a policy option that needs local validation, not a simulation result.
+\textbf{Implications for regulators.} Static ceiling maps are a reasonable baseline for where
+drones may fly but say little about when conflicts arise; that information sits in short-horizon
+traffic recurrence. A route-grid authority could keep LAANC-style caps as the safety floor and
+trial a forecast layer that holds or reroutes only flights entering high-risk cells, publishing
+the threshold and its detour, delay and overload budgets so that operators can audit the
+trade-off.
 \textbf{Limitations.} Evidence comes from one general-aviation airport and 16 active
-Test days; Hengqin--Macao Open-Meteo winds are coarse synoptic reanalysis, FAA sightings are
-voluntary reports, and the Hengqin--Macao transfer is a parametric stress test rather than
-validation on local flight logs. Future work should use local anemometers and drone-operator logs
-and test P2 in shadow mode.
+Test days; the management gains are counts of same-voxel co-occupancy in a replay of historical
+tracks, not observed safety outcomes. Hengqin--Macao Open-Meteo winds are coarse synoptic
+reanalysis, FAA sightings are voluntary reports, and the Hengqin--Macao transfer is a parametric
+stress test rather than validation on local flight logs. Future work should use local
+anemometers and drone-operator logs and test P2 in shadow mode.
 \markmainend
 %% END-MAIN
 
@@ -389,7 +390,7 @@ Val OOF probability calibration, Train-background TreeSHAP and HLN-DM tests, cou
 P0/P1/P2 3D A$^*$ rerouting and slot-holding Pareto engine, Hengqin--Macao H3 two-tier
 monsoon stress test, Figure~\ref{fig:two} and manuscript review.
 \end{itemize}
-All three Group 6 members reviewed and verified the code, empirical outputs and final manuscript.
+All three Group 7 members reviewed and verified the code, empirical outputs and final manuscript.
 
 \section*{AI Usage Declaration}
 \textbf{Tools and purposes.} The Antigravity coding agent (Google Gemini) was used for code
