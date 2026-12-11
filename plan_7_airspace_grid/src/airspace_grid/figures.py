@@ -362,7 +362,7 @@ def _panel_shap(ax: plt.Axes, paths: ProjectPaths) -> None:
     ax.set_yticks(y)
     ax.set_yticklabels([_short_feature(f) for f in full.index])
     ax.set_xlabel("share of total |SHAP| (Train background)")
-    ax.set_title("(a) LightGBM TreeSHAP importance")
+    ax.set_title("(a) LightGBM TreeSHAP")
     ax.legend(frameon=False, loc="center right")
 
 
@@ -443,7 +443,7 @@ def _panel_test_performance(ax: plt.Axes, paths: ProjectPaths) -> None:
     ax.invert_yaxis()
     ax.set_xlim(0, vmax * 1.08)
     ax.set_xlabel("Test PR-AUC (day-block 95% CI)")
-    ax.set_title("(b) Unified Test hazard performance")
+    ax.set_title("(b) Test hazard PR-AUC")
 
 
 def _panel_interval_tracking(ax: plt.Axes, paths: ProjectPaths) -> None:
@@ -569,7 +569,7 @@ def build_figure2(paths: ProjectPaths) -> dict[str, Path]:
     """Render Figure 2 (SHAP + reliability, Test performance + intervals, Hengqin-Macao)."""
     _style()
     fig = plt.figure(figsize=FIGURE_SIZE_IN, layout="constrained")
-    fig.get_layout_engine().set(w_pad=0.06, wspace=0.05)
+    fig.get_layout_engine().set(w_pad=0.06, wspace=0.08)
     gs = GridSpec(2, 3, figure=fig, width_ratios=[1.05, 0.98, 1.18])
     _panel_shap(fig.add_subplot(gs[0, 0]), paths)
     _panel_reliability(fig.add_subplot(gs[1, 0]), paths)

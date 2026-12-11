@@ -243,6 +243,32 @@ def verify_claims(paths: ProjectPaths, claims: dict[str, Claim]) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
+def canonicalize_llm_display_id(raw_id: str | None) -> str:
+    """Normalize local weight dirs or HF cache paths into a canonical Hugging Face model ID."""
+    norm = str(raw_id or "").strip().replace("\\", "/").rstrip("/")
+    if not norm:
+        return DEFAULT_LLM_ID
+    cache_match = re.search(r"models--([^/\\]+)--([^/\\]+)", norm)
+    if cache_match:
+        return f"{cache_match.group(1)}/{cache_match.group(2)}"
+    is_path_like = (
+        norm.startswith(("/", "./", "../", "~"))
+        or bool(re.match(r"^[A-Za-z]:/", norm))
+        or norm.count("/") >= 2
+    )
+    if is_path_like:
+        leaf = norm.rsplit("/", 1)[-1].strip()
+        low = leaf.lower()
+        if low.startswith("qwen"):
+            return f"Qwen/{leaf}"
+        if low.startswith("gemma"):
+            return f"google/{leaf}"
+        if low.startswith("llama"):
+            return f"meta-llama/{leaf}"
+        return leaf or DEFAULT_LLM_ID
+    return norm
+
+
 def detect_gpu_results(paths: ProjectPaths) -> dict[str, Any]:
     """Inspect the Step-05 GPU artifacts (metadata, Table 2, NLP benchmark, P2-GPU policy)."""
     meta_path = paths.metrics_dir / "gpu_run_metadata.json"
@@ -271,7 +297,7 @@ def detect_gpu_results(paths: ProjectPaths) -> dict[str, Any]:
         "has_p2gpu": has_p2gpu,
         "table2": pd.read_csv(t2_path) if t2_path.is_file() else None,
         "nlp": pd.read_csv(nlp_path) if nlp_path.is_file() else None,
-        "llm_model_id": str(meta.get("llm_model_id") or DEFAULT_LLM_ID),
+        "llm_model_id": canonicalize_llm_display_id(meta.get("llm_model_id")),
     }
 
 
@@ -1418,10 +1444,8 @@ audited row by row.
 \centering
 \includegraphics[width=\textwidth]{[[FIG2]]}
 \caption{Models and transfer. (a) LightGBM TreeSHAP importance (Train background) and Test
-reliability of raw versus Val-OOF Platt-calibrated hazard probabilities. (b) Test PR-AUC with
-day-block 95\% CIs (GPU arms appear once the remote run is synchronized) and peak-burst flow
-tracking in the busiest Test voxel, where the ST-GATv2 nominal 80\% interval is overlaid when
-available. (c) Hengqin--Macao two-tier H3 grid governance zones and summer-monsoon p90 conflict
+reliability of raw versus Val-OOF Platt-calibrated hazard probabilities. [[FIG2_PANEL_B_CAPTION]]
+(c) Hengqin--Macao two-tier H3 grid governance zones and summer-monsoon p90 conflict
 stress in the 60--120\,m band (orange outline: cross-border corridor).}
 \label{fig:two}
 \end{figure}
@@ -1537,7 +1561,7 @@ def render_report_template(
 ) -> str:
     """Assemble the unfilled template (placeholders intact) for the current artifact state."""
     fig_rel = os.path.relpath(paths.figures_dir, paths.report_dir)
-    llm_id = gpu_state.get("llm_model_id") or DEFAULT_LLM_ID
+    llm_id = canonicalize_llm_display_id(gpu_state.get("llm_model_id"))
     llm_short = llm_id.split("/")[-1]
     meta = gpu_state.get("metadata") or {}
     if gpu_state.get("has_metadata"):
@@ -1558,6 +1582,18 @@ def render_report_template(
         if watermark
         else r"GPU-dependent results were synchronized from the remote \rtx{} run."
     )
+    if watermark:
+        fig2_panel_b = (
+            r"(b) Test PR-AUC with day-block 95\% CIs (GPU arms appear once the remote run is "
+            r"synchronized) and peak-burst flow tracking in the busiest Test voxel, where the "
+            r"ST-GATv2 nominal 80\% interval is overlaid when available."
+        )
+    else:
+        fig2_panel_b = (
+            r"(b) Unified Test PR-AUC across statistical, tree, graph and QLoRA arms "
+            r"(day-block 95\% CIs) and peak-burst flow tracking in the busiest Test voxel with "
+            r"the ST-GATv2 nominal 80\% interval."
+        )
     tpl = _PREAMBLE + _COVER + _MAIN + _BACK
     rep = {
         "[[WATERMARK]]": _WATERMARK if watermark else "",
@@ -1566,6 +1602,7 @@ def render_report_template(
         "[[COVER_STATUS]]": cover_status,
         "[[FIG1]]": f"{fig_rel}/figure1_airspace_diagnostics.pdf",
         "[[FIG2]]": f"{fig_rel}/figure2_models_hengqin.pdf",
+        "[[FIG2_PANEL_B_CAPTION]]": fig2_panel_b,
         "[[TABLE1]]": _build_table1(claims),
         "[[TABLE2]]": _build_table2(claims),
         "[[GPU_RESULTS]]": _gpu_results_paragraph(claims),
@@ -1989,6 +2026,7 @@ __all__ = [
     "GPU_PENDING_TEXT",
     "REQUIRED_SECTIONS",
     "build_and_audit_cs482_pdf",
+    "canonicalize_llm_display_id",
     "check_gpu_provenance",
     "collect_report_claims",
     "compile_latex_pdf",

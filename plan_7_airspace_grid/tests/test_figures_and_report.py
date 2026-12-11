@@ -30,12 +30,28 @@ SYNTHETIC_GPU_NAME = "NVIDIA RTX PRO 6000 Blackwell (SYNTHETIC TEST FIXTURE)"
 def _copy_real_project(dst_root: Path) -> ProjectPaths:
     paths = ProjectPaths.from_root(dst_root)
     paths.ensure_dirs()
+    gpu_prefixes = ("table2_", "stgat_", "chronos_", "deberta_", "llm_")
     for sub in ("metrics", "tables", "predictions"):
         src_dir = REAL_ROOT / "outputs" / sub
         for f in src_dir.iterdir():
-            is_gpu_artifact = "gpu" in f.name or f.name.startswith("table2_")
+            is_gpu_artifact = "gpu" in f.name or f.name.startswith(gpu_prefixes)
             if f.is_file() and not is_gpu_artifact:
                 shutil.copy2(f, dst_root / "outputs" / sub / f.name)
+    for tbl_name in ("management_policy_summary.csv", "management_pareto.csv"):
+        tbl_p = dst_root / "outputs" / "tables" / tbl_name
+        if tbl_p.is_file():
+            df_t = pd.read_csv(tbl_p)
+            if "policy_id" in df_t.columns:
+                df_t = df_t[df_t["policy_id"].astype(str) != "P2-GPU"]
+                df_t.to_csv(tbl_p, index=False)
+    h3_p = dst_root / "outputs" / "metrics" / "h3_management_metrics.json"
+    if h3_p.is_file():
+        h3_m = json.loads(h3_p.read_text(encoding="utf-8"))
+        h3_m["gpu_fused_included"] = False
+        boot = h3_m.get("conflict_reduction_day_block_bootstrap_ci95")
+        if isinstance(boot, dict):
+            boot.pop("P2-GPU", None)
+        h3_p.write_text(json.dumps(h3_m, indent=2), encoding="utf-8")
     for f in (REAL_ROOT / "data" / "frozen").iterdir():
         if f.is_file():
             shutil.copy2(f, paths.frozen_dir / f.name)
@@ -499,4 +515,60 @@ def test_docs_consistent_with_qwen4_and_priority_device_map() -> None:
     guide = (REAL_ROOT / "REMOTE_GPU_SSH_GUIDE.md").read_text(encoding="utf-8")
     assert "build_qwen4_priority_device_map" in guide
     assert "Qwen/Qwen3.8-27B" in guide
+
+
+def test_canonicalize_llm_display_id_handles_local_weights_dir(tmp_path: Path) -> None:
+    """Ensure local weights paths and HF cache dirs normalize to canonical HF IDs."""
+    from airspace_grid.report import (
+        canonicalize_llm_display_id,
+        collect_report_claims,
+        render_report_template,
+    )
+
+    assert canonicalize_llm_display_id("/root/autodl-tmp/models/Qwen3.8-27B") == "Qwen/Qwen3.8-27B"
+    assert (
+        canonicalize_llm_display_id("/cache/models--Qwen--Qwen3.8-27B/snapshots/123")
+        == "Qwen/Qwen3.8-27B"
+    )
+    assert canonicalize_llm_display_id("Qwen/Qwen3.8-27B") == "Qwen/Qwen3.8-27B"
+    assert canonicalize_llm_display_id(None) == "Qwen/Qwen3.8-27B"
+    assert canonicalize_llm_display_id("") == "Qwen/Qwen3.8-27B"
+
+    paths = _copy_real_project(tmp_path)
+    _write_synthetic_gpu_outputs(paths)
+    claims = collect_report_claims(paths)
+    gpu_state = {
+        "has_metadata": True,
+        "llm_model_id": "/root/autodl-tmp/models/Qwen3.8-27B",
+        "metadata": {
+            "gpu_name": "RTX PRO 6000",
+            "stages_completed": ["llm_qwen4"],
+        },
+    }
+    tpl = render_report_template(paths, claims, watermark=False, gpu_state=gpu_state)
+    assert r"\newcommand{\llmid}{Qwen/Qwen3.8-27B}" in tpl
+    assert r"\newcommand{\llmshort}{Qwen3.8-27B}" in tpl
+    assert "/root/autodl-tmp" not in tpl
+    assert "(GPU arms appear once the remote run is synchronized)" not in tpl
+
+
+def test_committed_pass2_final_report_passes_all_nine_gates() -> None:
+    """Verify the built Pass-2 submission PDF/TeX/audit exist and pass all 9 gates cleanly."""
+    from airspace_grid.report import GPU_PENDING_TEXT
+
+    pdf_path = REAL_ROOT / "report" / REPORT_PDF_NAME
+    audit_path = REAL_ROOT / "report" / "report_audit.md"
+    tex_path = REAL_ROOT / "report" / "report.tex"
+
+    assert pdf_path.is_file()
+    audit_txt = audit_path.read_text(encoding="utf-8")
+    tex_txt = tex_path.read_text(encoding="utf-8")
+
+    assert "PASS (9/9 GATES PASSED — final submission ready)" in audit_txt
+    assert "FINAL (GPU results integrated)" in audit_txt
+    assert r"\newcommand{\llmid}{Qwen/Qwen3.8-27B}" in tex_txt
+    assert "draftwatermark" not in tex_txt
+    assert GPU_PENDING_TEXT not in tex_txt
+    assert "/root/autodl-tmp" not in tex_txt
+
 

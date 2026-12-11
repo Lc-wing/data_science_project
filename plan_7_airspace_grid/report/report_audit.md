@@ -1,11 +1,11 @@
 # CS482 Plan 7 — Unified 5-Section Report: Automated 9-Gate Audit
 
-- Verdict: **CPU PREVIEW PASS (8/8 applicable gates passed; Gate 9 GPU provenance PENDING)**
-- Mode: CPU PREVIEW (watermarked: CPU PREVIEW – GPU results pending)
-- Generated (UTC): `2026-12-11T05:31:23+00:00`
-- PDF: `report/CS482_GroupX_LowAltitudeAirspaceGrid.pdf` (533,838 bytes)
+- Verdict: **PASS (9/9 GATES PASSED — final submission ready)**
+- Mode: FINAL (GPU results integrated)
+- Generated (UTC): `2026-12-11T13:43:58+00:00`
+- PDF: `report/CS482_GroupX_LowAltitudeAirspaceGrid.pdf` (497,515 bytes)
 - Main-text length: `4.70` A4 pages (limit 3.0-5.0, target 4.5-4.8)
-- Numeric claims traced: `159` used in the report (registry size 228)
+- Numeric claims traced: `217` used in the report (registry size 294)
 
 ## Gates
 
@@ -13,13 +13,13 @@
 | --- | --- | --- | --- |
 | Gate 1 | Main-text page budget (3.0-5.0 A4 pages; target 4.5-4.8) | **PASS** | main_text_pages=4.70 (end on Arabic page 5, last-page fill 0.70); References on PDF page 7; target 4.5-4.8, limit [3.0, 5.0] |
 | Gate 2 | Single-column 11pt, onehalfspacing, A4 media box | **PASS** | 11pt/onehalfspacing/single-column=True; non-A4 pages=none (8 pages, 595.28x841.89 pt) |
-| Gate 3 | Five required CS482 sections, non-empty, no phase split | **PASS** | sections=['Research Question', 'Data Collection and Preparation', 'Data Analysis', 'Method Evaluation', 'Results and Discussion']; words per section=[247, 448, 663, 653, 546]; phase A/B hits=0 |
+| Gate 3 | Five required CS482 sections, non-empty, no phase split | **PASS** | sections=['Research Question', 'Data Collection and Preparation', 'Data Analysis', 'Method Evaluation', 'Results and Discussion']; words per section=[247, 449, 660, 685, 535]; phase A/B hits=0 |
 | Gate 4 | Cover page, References, Contribution Statement, AI Usage Declaration outside count | **PASS** | cover with names/IDs=True; back matter after main text=True; back matter leaking into main text=False |
 | Gate 5 | No unresolved citations/references or clipping overfull boxes | **PASS** | undefined refs/cites=0; '??' in PDF=False; overfull hboxes >1pt=0 (max 0.00pt) |
-| Gate 6 | 100% numeric claims traced to outputs/metrics & outputs/tables | **PASS** | traced 159/159 numeric claims (100% required); untraced template literals=none; source mismatches=0; claims missing from PDF text=none |
+| Gate 6 | 100% numeric claims traced to outputs/metrics & outputs/tables | **PASS** | traced 217/217 numeric claims (100% required); untraced template literals=none; source mismatches=0; claims missing from PDF text=none |
 | Gate 7 | Non-causal wording & Open-Meteo synoptic reanalysis disclosure | **PASS** | unhedged causal phrases=none; Open-Meteo synoptic reanalysis disclosed=True |
 | Gate 8 | Freeze integrity (verify_freeze_manifest) | **PASS** | verified=True; artifacts=12 |
-| Gate 9 | GPU provenance (real gpu_run_metadata.json from RTX PRO 6000) | **PENDING** | CPU preview (missing: gpu_run_metadata.json, table2_gpu_ablation.csv, faa_nlp_benchmark_gpu.csv, P2-GPU in management_policy_summary.csv (re-run scripts/04_grid_management_and_hengqin.py)); watermark applied |
+| Gate 9 | GPU provenance (real gpu_run_metadata.json from RTX PRO 6000) | **PASS** | gpu_name='NVIDIA RTX PRO 6000 Blackwell Server Edition'; stages=['chronos_2', 'chronos_bolt_base', 'deberta_faa', 'llm_qwen4', 'stgat_10m', 'stgat_1m']; llm='/root/autodl-tmp/models/Qwen3.8-27B' |
 
 ## Design constants allowed as bare numerals (protocol settings, not results)
 
@@ -50,6 +50,9 @@
 | `nlp.regex.all_240.macro_f1_3task` | `0.908` | `outputs/tables/faa_nlp_benchmark_cpu.csv` | `[model=deterministic_regex_parser,split_scope=all_240]/macro_f1_3task` |
 | `nlp.regex.test.macro_f1_3task` | `0.938` | `outputs/tables/faa_nlp_benchmark_cpu.csv` | `[model=deterministic_regex_parser,split_scope=test]/macro_f1_3task` |
 | `nlp.regex.test.leak` | `0` | `outputs/tables/faa_nlp_benchmark_cpu.csv` | `[model=deterministic_regex_parser,split_scope=test]/masked_text_leak_count` |
+| `nlp.deberta.test.macro_f1_3task` | `0.841` | `outputs/tables/faa_nlp_benchmark_gpu.csv` | `[model=deberta_v3_base,split_scope=test]/macro_f1_3task` |
+| `nlp.llm_zs.test.macro_f1_3task` | `0.695` | `outputs/tables/faa_nlp_benchmark_gpu.csv` | `[model=qwen3_8_27b_zero_shot,split_scope=test]/macro_f1_3task` |
+| `nlp.llm_ql.test.macro_f1_3task` | `0.879` | `outputs/tables/faa_nlp_benchmark_gpu.csv` | `[model=qwen3_8_27b_qlora,split_scope=test]/macro_f1_3task` |
 | `tj.adsb_days` | `111` | `outputs/metrics/day1_audit.json` | `trajair/adsb_day_count` |
 | `fz.candidate` | `351` | `data/frozen/FREEZE_MANIFEST.json` | `summary/trajair/candidate_cells` |
 | `fz.active` | `344` | `data/frozen/FREEZE_MANIFEST.json` | `summary/trajair/active_cells` |
@@ -89,6 +92,15 @@
 | `nlp.regex.test.exceeds_400ft_f1` | `1.000` | `outputs/tables/faa_nlp_benchmark_cpu.csv` | `[model=deterministic_regex_parser,split_scope=test]/exceeds_400ft_f1` |
 | `nlp.regex.test.is_approach_departure_f1` | `0.857` | `outputs/tables/faa_nlp_benchmark_cpu.csv` | `[model=deterministic_regex_parser,split_scope=test]/is_approach_departure_f1` |
 | `nlp.regex.test.is_close_or_evasive_f1` | `0.957` | `outputs/tables/faa_nlp_benchmark_cpu.csv` | `[model=deterministic_regex_parser,split_scope=test]/is_close_or_evasive_f1` |
+| `nlp.deberta.test.exceeds_400ft_f1` | `0.992` | `outputs/tables/faa_nlp_benchmark_gpu.csv` | `[model=deberta_v3_base,split_scope=test]/exceeds_400ft_f1` |
+| `nlp.deberta.test.is_approach_departure_f1` | `0.750` | `outputs/tables/faa_nlp_benchmark_gpu.csv` | `[model=deberta_v3_base,split_scope=test]/is_approach_departure_f1` |
+| `nlp.deberta.test.is_close_or_evasive_f1` | `0.780` | `outputs/tables/faa_nlp_benchmark_gpu.csv` | `[model=deberta_v3_base,split_scope=test]/is_close_or_evasive_f1` |
+| `nlp.llm_zs.test.exceeds_400ft_f1` | `0.822` | `outputs/tables/faa_nlp_benchmark_gpu.csv` | `[model=qwen3_8_27b_zero_shot,split_scope=test]/exceeds_400ft_f1` |
+| `nlp.llm_zs.test.is_approach_departure_f1` | `0.500` | `outputs/tables/faa_nlp_benchmark_gpu.csv` | `[model=qwen3_8_27b_zero_shot,split_scope=test]/is_approach_departure_f1` |
+| `nlp.llm_zs.test.is_close_or_evasive_f1` | `0.762` | `outputs/tables/faa_nlp_benchmark_gpu.csv` | `[model=qwen3_8_27b_zero_shot,split_scope=test]/is_close_or_evasive_f1` |
+| `nlp.llm_ql.test.exceeds_400ft_f1` | `1.000` | `outputs/tables/faa_nlp_benchmark_gpu.csv` | `[model=qwen3_8_27b_qlora,split_scope=test]/exceeds_400ft_f1` |
+| `nlp.llm_ql.test.is_approach_departure_f1` | `0.857` | `outputs/tables/faa_nlp_benchmark_gpu.csv` | `[model=qwen3_8_27b_qlora,split_scope=test]/is_approach_departure_f1` |
+| `nlp.llm_ql.test.is_close_or_evasive_f1` | `0.780` | `outputs/tables/faa_nlp_benchmark_gpu.csv` | `[model=qwen3_8_27b_qlora,split_scope=test]/is_close_or_evasive_f1` |
 | `h1a.nb_ce_cliff.est` | `1.014` | `outputs/metrics/h1a_faa_metrics.json` | `airport_quarter_nb_glms/close_or_evasive_count/coefficients/[term=ceiling_cliff_index_z]/irr` |
 | `h1a.nb_ce_cliff.lo` | `0.964` | `outputs/metrics/h1a_faa_metrics.json` | `airport_quarter_nb_glms/close_or_evasive_count/coefficients/[term=ceiling_cliff_index_z]/irr_ci95_low_cluster` |
 | `h1a.nb_ce_cliff.hi` | `1.067` | `outputs/metrics/h1a_faa_metrics.json` | `airport_quarter_nb_glms/close_or_evasive_count/coefficients/[term=ceiling_cliff_index_z]/irr_ci95_high_cluster` |
@@ -150,6 +162,14 @@
 | `h2.full.lgbm.ece` | `0.00040` | `outputs/tables/h2_forecast_benchmark.csv` | `[scope=full_grid,target=y_hazard,model=global_lightgbm_calibrated]/ece_10bin` |
 | `shap.flow.1.share` | `29.2` | `outputs/tables/shap_importance.csv` | `[target=y_flow,rank=1]/share_of_total_abs_shap` |
 | `shap.haz.1.share` | `52.9` | `outputs/tables/shap_importance.csv` | `[target=y_hazard,rank=1]/share_of_total_abs_shap` |
+| `t2.stgat_10m.dev` | `0.1850` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=stgat_10m]/poisson_deviance_full` |
+| `t2.stgat_10m.dm_flow` | `<0.001` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=stgat_10m]/dm_flow_p_holm` |
+| `t2.stgat_10m.cov` | `0.113` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=stgat_10m]/nominal_80_coverage_active` |
+| `t2.chronos_2.dev` | `0.3477` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=chronos_2]/poisson_deviance_full` |
+| `t2.llm_qlora.pr` | `0.138` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=llm_qlora]/pr_auc_full` |
+| `t2.llm_zero_shot.pr` | `0.131` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=llm_zero_shot]/pr_auc_full` |
+| `t2.val_oof_meta_fusion.pr` | `0.186` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=val_oof_meta_fusion]/pr_auc_full` |
+| `t2.val_oof_meta_fusion.dm_haz` | `0.107` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=val_oof_meta_fusion]/dm_hazard_p_holm` |
 | `h2.act.pers.dev` | `4.3091` | `outputs/tables/h2_forecast_benchmark.csv` | `[scope=active_corridor,target=y_flow,model=persistence]/poisson_deviance` |
 | `h2.full.pers.pr_lo` | `0.046` | `outputs/tables/h2_forecast_benchmark.csv` | `[scope=full_grid,target=y_hazard,model=persistence]/pr_auc_ci_low` |
 | `h2.full.pers.pr_hi` | `0.161` | `outputs/tables/h2_forecast_benchmark.csv` | `[scope=full_grid,target=y_hazard,model=persistence]/pr_auc_ci_high` |
@@ -162,6 +182,36 @@
 | `h2.full.glm.ece` | `0.00044` | `outputs/tables/h2_forecast_benchmark.csv` | `[scope=full_grid,target=y_hazard,model=panel_glm]/ece_10bin` |
 | `h2.act.lgbm.dev` | `0.6278` | `outputs/tables/h2_forecast_benchmark.csv` | `[scope=active_corridor,target=y_flow,model=global_lightgbm]/poisson_deviance` |
 | `h2.act.lgbm.pr` | `0.140` | `outputs/tables/h2_forecast_benchmark.csv` | `[scope=active_corridor,target=y_hazard,model=global_lightgbm_calibrated]/pr_auc` |
+| `t2.stgat_1m.dev` | `0.1864` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=stgat_1m]/poisson_deviance_full` |
+| `t2.stgat_1m.dev_act` | `0.5914` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=stgat_1m]/poisson_deviance_active` |
+| `t2.stgat_1m.pr` | `0.171` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=stgat_1m]/pr_auc_full` |
+| `t2.stgat_1m.pr_lo` | `0.079` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=stgat_1m]/pr_auc_ci_low` |
+| `t2.stgat_1m.pr_hi` | `0.279` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=stgat_1m]/pr_auc_ci_high` |
+| `t2.stgat_1m.pr_act` | `0.179` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=stgat_1m]/pr_auc_active` |
+| `t2.stgat_1m.ece` | `0.00017` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=stgat_1m]/ece_full` |
+| `t2.stgat_10m.dev_act` | `0.5894` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=stgat_10m]/poisson_deviance_active` |
+| `t2.stgat_10m.pr` | `0.184` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=stgat_10m]/pr_auc_full` |
+| `t2.stgat_10m.pr_lo` | `0.086` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=stgat_10m]/pr_auc_ci_low` |
+| `t2.stgat_10m.pr_hi` | `0.292` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=stgat_10m]/pr_auc_ci_high` |
+| `t2.stgat_10m.pr_act` | `0.194` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=stgat_10m]/pr_auc_active` |
+| `t2.stgat_10m.ece` | `0.00017` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=stgat_10m]/ece_full` |
+| `t2.chronos_2.dev_act` | `1.5002` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=chronos_2]/poisson_deviance_active` |
+| `t2.chronos_2.cov` | `0.858` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=chronos_2]/nominal_80_coverage_active` |
+| `t2.llm_zero_shot.pr_lo` | `0.079` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=llm_zero_shot]/pr_auc_ci_low` |
+| `t2.llm_zero_shot.pr_hi` | `0.176` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=llm_zero_shot]/pr_auc_ci_high` |
+| `t2.llm_zero_shot.pr_act` | `0.137` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=llm_zero_shot]/pr_auc_active` |
+| `t2.llm_zero_shot.ece` | `0.00030` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=llm_zero_shot]/ece_full` |
+| `t2.llm_qlora.pr_lo` | `0.080` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=llm_qlora]/pr_auc_ci_low` |
+| `t2.llm_qlora.pr_hi` | `0.187` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=llm_qlora]/pr_auc_ci_high` |
+| `t2.llm_qlora.pr_act` | `0.144` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=llm_qlora]/pr_auc_active` |
+| `t2.llm_qlora.ece` | `0.00034` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=llm_qlora]/ece_full` |
+| `t2.val_oof_meta_fusion.dev` | `0.1873` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=val_oof_meta_fusion]/poisson_deviance_full` |
+| `t2.val_oof_meta_fusion.dev_act` | `0.5887` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=val_oof_meta_fusion]/poisson_deviance_active` |
+| `t2.val_oof_meta_fusion.pr_lo` | `0.089` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=val_oof_meta_fusion]/pr_auc_ci_low` |
+| `t2.val_oof_meta_fusion.pr_hi` | `0.289` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=val_oof_meta_fusion]/pr_auc_ci_high` |
+| `t2.val_oof_meta_fusion.pr_act` | `0.195` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=val_oof_meta_fusion]/pr_auc_active` |
+| `t2.val_oof_meta_fusion.ece` | `0.00014` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=val_oof_meta_fusion]/ece_full` |
+| `t2.val_oof_meta_fusion.cov` | `0.113` | `outputs/tables/table2_gpu_ablation.csv` | `[arm_id=val_oof_meta_fusion]/nominal_80_coverage_active` |
 | `h3.p0.slots` | `670` | `outputs/tables/management_policy_summary.csv` | `[policy_id=P0]/conflict_slots_60s` |
 | `h3.p1.slots` | `521` | `outputs/tables/management_policy_summary.csv` | `[policy_id=P1]/conflict_slots_60s` |
 | `h3.p1.conflict_reduction_pct` | `22.2` | `outputs/tables/management_policy_summary.csv` | `[policy_id=P1]/conflict_reduction_pct` |
@@ -179,6 +229,14 @@
 | `h3.p2.mean_slot_delay_s` | `14.0` | `outputs/tables/management_policy_summary.csv` | `[policy_id=P2-LGBM]/mean_slot_delay_s` |
 | `h3.p2.pct_flights_held` | `14.3` | `outputs/tables/management_policy_summary.csv` | `[policy_id=P2-LGBM]/pct_flights_held` |
 | `h3.p2.pct_flights_rerouted` | `87.9` | `outputs/tables/management_policy_summary.csv` | `[policy_id=P2-LGBM]/pct_flights_rerouted` |
+| `h3.p2gpu.slots` | `63` | `outputs/tables/management_policy_summary.csv` | `[policy_id=P2-GPU]/conflict_slots_60s` |
+| `h3.p2gpu.conflict_reduction_pct` | `90.6` | `outputs/tables/management_policy_summary.csv` | `[policy_id=P2-GPU]/conflict_reduction_pct` |
+| `h3.p2gpu.ci_lo` | `84.4` | `outputs/metrics/h3_management_metrics.json` | `conflict_reduction_day_block_bootstrap_ci95/P2-GPU/ci95_pct/[0]` |
+| `h3.p2gpu.ci_hi` | `97.4` | `outputs/metrics/h3_management_metrics.json` | `conflict_reduction_day_block_bootstrap_ci95/P2-GPU/ci95_pct/[1]` |
+| `h3.p2gpu.mean_detour_overhead_pct` | `9.8` | `outputs/tables/management_policy_summary.csv` | `[policy_id=P2-GPU]/mean_detour_overhead_pct` |
+| `h3.p2gpu.mean_slot_delay_s` | `14.0` | `outputs/tables/management_policy_summary.csv` | `[policy_id=P2-GPU]/mean_slot_delay_s` |
+| `h3.p2gpu.pct_flights_held` | `14.3` | `outputs/tables/management_policy_summary.csv` | `[policy_id=P2-GPU]/pct_flights_held` |
+| `h3.p2gpu.pct_flights_rerouted` | `89.9` | `outputs/tables/management_policy_summary.csv` | `[policy_id=P2-GPU]/pct_flights_rerouted` |
 | `moran.pit.I` | `0.734` | `outputs/tables/h1a_morans_i_hubs.csv` | `[scope=PIT]/cliff_moran_I` |
 | `moran.agc.I` | `0.514` | `outputs/tables/h1a_morans_i_hubs.csv` | `[scope=AGC]/cliff_moran_I` |
 | `moran.reg.I` | `0.624` | `outputs/tables/h1a_morans_i_hubs.csv` | `[scope=KPIT_KAGC_regional]/cliff_moran_I` |

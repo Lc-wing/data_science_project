@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "hypothesis": "H3",
-  "generated_at_utc": "2026-12-11T12:21:46+00:00",
+  "generated_at_utc": "2026-12-11T13:42:33+00:00",
   "scope_note": "Counterfactual 3D corridor rerouting (6-connected A*) and terminal L1 pre-entry slot holding (60/120/180 s) on KBTP Test Days 95-111. Trigger thresholds tau* are tuned strictly on Val Days 78-94 using causal t-1 -> t forecasts.",
   "arms_evaluated": [
     "P2-LGBM",
