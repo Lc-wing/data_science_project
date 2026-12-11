@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Launch a Colab-compatible Jupyter Local Runtime over SSH on a rented NVIDIA RTX PRO 6000 (96 GB).
 # Automatically detects Blackwell sm_120 / CUDA < 12.8, installs cu128 PyTorch + tiktoken +
-# transformers with qwen4_moe support + peft + bitsandbytes + chronos-forecasting +
+# transformers with qwen3_5 support + peft + bitsandbytes + chronos-forecasting +
 # jupyter_http_over_ws, and prints the exact laptop SSH tunnel command & Colab token URL.
 
 set -euo pipefail
@@ -57,7 +57,7 @@ if [[ "${NEED_CU128}" == "1" ]]; then
         --index-url https://download.pytorch.org/whl/cu128
 fi
 
-# 2. Install tiktoken (required by Qwen4 encoding_qwen4.py), DL/QLoRA stack, and Colab WebSocket
+# 2. Install tiktoken, DL/QLoRA stack (Qwen/Qwen3.8-27B qwen3_5), and Colab WebSocket
 echo "[Plan 7 Colab-SSH] Installing tiktoken, QLoRA, Chronos-2, and Jupyter Colab WebSocket stack..."
 "${PYTHON_BIN}" -m pip install -U \
     tiktoken \
@@ -74,10 +74,10 @@ echo "[Plan 7 Colab-SSH] Installing tiktoken, QLoRA, Chronos-2, and Jupyter Cola
     jupyter_http_over_ws \
     psutil
 
-# Separately attempt PyPI transformers>=5.26.0; auto-upgrade from Hugging Face git if 5.26.0.dev0
-"${PYTHON_BIN}" -m pip install -U "transformers>=5.26.0" >/dev/null 2>&1 || true
-if ! "${PYTHON_BIN}" -c "from transformers.models.auto.configuration_auto import CONFIG_MAPPING; assert 'qwen4_moe' in CONFIG_MAPPING" >/dev/null 2>&1; then
-    echo "[Plan 7 Colab-SSH] PyPI transformers lacks 'qwen4_moe'; upgrading from huggingface/transformers git..."
+# Separately attempt PyPI transformers>=5.8.0; auto-upgrade from Hugging Face git if qwen3_5 is missing
+"${PYTHON_BIN}" -m pip install -U "transformers>=5.8.0" >/dev/null 2>&1 || true
+if ! "${PYTHON_BIN}" -c "from transformers.models.auto.configuration_auto import CONFIG_MAPPING; assert 'qwen3_5' in CONFIG_MAPPING" >/dev/null 2>&1; then
+    echo "[Plan 7 Colab-SSH] PyPI transformers lacks 'qwen3_5'; upgrading from huggingface/transformers git..."
     "${PYTHON_BIN}" -m pip install -U "git+https://github.com/huggingface/transformers.git"
 fi
 

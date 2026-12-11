@@ -40,7 +40,7 @@ BIB_FILENAME: str = "references.bib"
 SOURCE_DATE_EPOCH_DEFAULT: int = 1797292800
 MAIN_PAGES_MIN: float = 3.0
 MAIN_PAGES_MAX: float = 5.0
-DEFAULT_LLM_ID: str = "Qwen/Qwen4-35B-A3B"
+DEFAULT_LLM_ID: str = "Qwen/Qwen3.8-27B"
 
 # Design constants allowed as bare numerals in the template (protocol settings, not results).
 DESIGN_CONSTANTS: dict[str, str] = {
@@ -860,8 +860,8 @@ def render_references_bib() -> str:
 
 @misc{qwen_modelcard,
   author       = {{Qwen Team}},
-  title        = {{Qwen/Qwen4-35B-A3B} Model Card},
-  howpublished = {Hugging Face, \url{https://huggingface.co/Qwen/Qwen4-35B-A3B}},
+  title        = {{Qwen/Qwen3.8-27B} Model Card},
+  howpublished = {Hugging Face, \url{https://huggingface.co/Qwen/Qwen3.8-27B}},
   year         = {2026},
   note         = {Accessed December 2026}
 }

@@ -1,4 +1,4 @@
-"""Deep learning & LLM modules: 3D ST-GATv2, Chronos-2, DeBERTa-v3, Qwen4-35B-A3B QLoRA & fusion."""
+"""Deep learning & LLM modules: 3D ST-GATv2, Chronos-2, DeBERTa-v3, Qwen3.8-27B QLoRA & fusion."""
 
 from __future__ import annotations
 

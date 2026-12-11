@@ -50,7 +50,7 @@ def _write_synthetic_gpu_outputs(paths: ProjectPaths) -> None:
         "freeze_manifest_verified": True,
         "gpu_name": SYNTHETIC_GPU_NAME,
         "gpu_vram_gb": 95.59,
-        "llm_model_id": "Qwen/Qwen4-35B-A3B",
+        "llm_model_id": "Qwen/Qwen3.8-27B",
         "llm_precision_mode": "bf16_lora",
         "deberta_model_id": "microsoft/deberta-v3-base",
         "stages_completed": ["chronos_2", "deberta_faa", "llm_qwen4", "stgat_10m", "stgat_1m"],
@@ -64,8 +64,8 @@ def _write_synthetic_gpu_outputs(paths: ProjectPaths) -> None:
         ("stgat_1m", "3D ST-GATv2 (1M, 5-seed)", 0.2111, 0.1201, np.nan),
         ("stgat_10m", "3D ST-GATv2 (10M, 5-seed)", 0.2047, 0.1299, 0.8123),
         ("chronos_2", "Chronos-2 (120M, Zero-Shot)", 0.2456, np.nan, 0.7311),
-        ("llm_zero_shot", "LightGBM + Qwen4-35B-A3B (Zero-Shot)", np.nan, 0.1312, np.nan),
-        ("llm_qlora", "LightGBM + Qwen4-35B-A3B (QLoRA)", np.nan, 0.1377, np.nan),
+        ("llm_zero_shot", "LightGBM + Qwen3.8-27B (Zero-Shot)", np.nan, 0.1312, np.nan),
+        ("llm_qlora", "LightGBM + Qwen3.8-27B (QLoRA)", np.nan, 0.1377, np.nan),
         ("val_oof_meta_fusion", "Val OOF Meta-Fusion", 0.2031, 0.1419, 0.8077),
     ]
     rows = []
@@ -99,8 +99,8 @@ def _write_synthetic_gpu_outputs(paths: ProjectPaths) -> None:
     gpu_rows = []
     for model, f1 in (
         ("deberta_v3_base", 0.9111),
-        ("qwen4_35b_a3b_zero_shot", 0.8222),
-        ("qwen4_35b_a3b_qlora", 0.9333),
+        ("qwen3_8_27b_zero_shot", 0.8222),
+        ("qwen3_8_27b_qlora", 0.9333),
     ):
         for _, r in cpu_bench.iterrows():
             rec = r.to_dict()
@@ -490,11 +490,13 @@ def test_gate4_passes_with_real_student_names_replacing_placeholders(
 
 
 def test_docs_consistent_with_qwen4_and_priority_device_map() -> None:
-    """Important #5: Root README, plan README, and REMOTE_GPU_SSH_GUIDE match Qwen4 contract."""
+    """Important #5: Root/plan READMEs and REMOTE_GPU_SSH_GUIDE match Qwen3.8-27B contract."""
     root_readme = (REAL_ROOT.parent / "README.md").read_text(encoding="utf-8")
-    assert "Qwen/Qwen4-35B-A3B" in root_readme
+    assert "Qwen/Qwen3.8-27B" in root_readme
+    assert "Qwen/Qwen4-35B-A3B" not in root_readme
     assert "Qwen/Qwen3-32B" not in root_readme
     assert (REAL_ROOT / "README.md").is_file()
     guide = (REAL_ROOT / "REMOTE_GPU_SSH_GUIDE.md").read_text(encoding="utf-8")
     assert "build_qwen4_priority_device_map" in guide
+    assert "Qwen/Qwen3.8-27B" in guide
 

@@ -423,8 +423,9 @@ def test_qwen4_moe_lora_filter_non_thinking_and_bf16_fallback(
     )
 
     # 1. VRAM-aware flagship model selection
-    assert select_default_llm_for_vram(96.0) == "Qwen/Qwen4-35B-A3B"
-    assert select_default_llm_for_vram(42.0) == "Qwen/Qwen4-35B-A3B"
+    assert select_default_llm_for_vram(96.0) == "Qwen/Qwen3.8-27B"
+    assert select_default_llm_for_vram(42.0) == "Qwen/Qwen3.8-27B"
+    assert select_default_llm_for_vram(36.0) == "Qwen/Qwen3.8-27B"
     assert select_default_llm_for_vram(24.0) == "Qwen/Qwen3-14B"
     assert select_default_llm_for_vram(16.0) == "Qwen/Qwen3-8B"
 
@@ -901,7 +902,7 @@ def test_val_oof_meta_fusion_sklearn_compat_and_p2_gpu_contract(
     ablation = evaluate_gpu_ablation_and_table2(
         lgbm_test_df=test_base,
         gpu_fused_test_df=fused_test,
-        llm_model_id="Qwen/Qwen4-35B-A3B",
+        llm_model_id="Qwen/Qwen3.8-27B",
         n_boot=100,
         seed=42,
     )
@@ -911,7 +912,7 @@ def test_val_oof_meta_fusion_sklearn_compat_and_p2_gpu_contract(
         set(table2_df.columns)
     )
     assert r"\begin{tabular}" in ablation["latex_table"]
-    assert "Qwen4-35B-A3B" in ablation["markdown_table"]
+    assert "Qwen3.8-27B" in ablation["markdown_table"]
 
 
 def test_gpu_cli_safety_gate_resume_hydration_colab_ssh_scripts_and_notebook(
@@ -980,7 +981,7 @@ def test_gpu_cli_safety_gate_resume_hydration_colab_ssh_scripts_and_notebook(
         encoding="utf-8",
     )
     (out_tmp / "metrics" / "gpu_run_metadata.json").write_text(
-        json.dumps({"gpu_name": "NVIDIA RTX PRO 6000", "llm_model_id": "Qwen/Qwen4-35B-A3B"}),
+        json.dumps({"gpu_name": "NVIDIA RTX PRO 6000", "llm_model_id": "Qwen/Qwen3.8-27B"}),
         encoding="utf-8",
     )
 
@@ -988,7 +989,7 @@ def test_gpu_cli_safety_gate_resume_hydration_colab_ssh_scripts_and_notebook(
     assert "stgat_10m" in state["stage_predictions"]
     assert state["metadata"]["gpu_name"] == "NVIDIA RTX PRO 6000"
 
-    # 3. Validate shell scripts with bash -n and verify Blackwell/Qwen4/Colab-SSH requirements
+    # 3. Validate shell scripts with bash -n and verify Blackwell/Qwen3.8/Colab-SSH requirements
     bash_chk = subprocess.run(
         ["bash", "-n", str(sh_colab), str(sh_remote)],
         cwd=PROJECT_ROOT,
@@ -1004,7 +1005,7 @@ def test_gpu_cli_safety_gate_resume_hydration_colab_ssh_scripts_and_notebook(
     for tok in (
         "cu128",
         "tiktoken",
-        "qwen4_moe",
+        "qwen3_5",
         "git+https://github.com/huggingface/transformers.git",
         "bitsandbytes",
         "chronos-forecasting",
@@ -1016,7 +1017,7 @@ def test_gpu_cli_safety_gate_resume_hydration_colab_ssh_scripts_and_notebook(
     for tok in (
         "cu128",
         "tiktoken",
-        "qwen4_moe",
+        "qwen3_5",
         "05_dl_and_llm_gpu.py",
         "--allow-weight-download",
         "--resume",
@@ -1038,16 +1039,16 @@ def test_gpu_cli_safety_gate_resume_hydration_colab_ssh_scripts_and_notebook(
         "05_dl_and_llm_gpu.py",
         "--allow-weight-download",
         "--resume",
-        "Qwen/Qwen4-35B-A3B",
+        "Qwen/Qwen3.8-27B",
         "Mode A",
         "Mode B",
     ):
         assert tok in all_src, f"Missing {tok!r} in dl_llm_rtx_pro6000_colab_ssh.ipynb"
 
-    # 5. Validate REMOTE_GPU_SSH_GUIDE.md & spec docs updated to Qwen/Qwen4-35B-A3B & 240 gold set
+    # 5. Validate REMOTE_GPU_SSH_GUIDE.md & spec docs updated to Qwen/Qwen3.8-27B & 240 gold set
     guide_txt = guide_path.read_text(encoding="utf-8")
     for tok in (
-        "Qwen/Qwen4-35B-A3B",
+        "Qwen/Qwen3.8-27B",
         "start_colab_ssh_runtime.sh",
         "run_remote_gpu.sh",
         "plan7_rtx_pro6000_outputs.tar.gz",
@@ -1061,7 +1062,7 @@ def test_gpu_cli_safety_gate_resume_hydration_colab_ssh_scripts_and_notebook(
     master_spec = PROJECT_ROOT.parent / "plans" / "plan_7_low_altitude_airspace_grid_llm.md"
     for sp_doc in (ws_spec, master_spec):
         txt = sp_doc.read_text(encoding="utf-8")
-        assert "Qwen/Qwen4-35B-A3B" in txt
+        assert "Qwen/Qwen3.8-27B" in txt
         assert "Qwen3-32B" not in txt
         assert "240" in txt
     ws_txt = ws_spec.read_text(encoding="utf-8")
@@ -1198,7 +1199,7 @@ def test_peft_attacher_preserves_bf16_experts_and_ple_without_fp32_upcast(
 
 
 def test_remote_shell_scripts_split_transformers_from_pypi_transaction() -> None:
-    """Critical 2: PyPI pip install must not bundle transformers>=5.26.0 or swallow failures."""
+    """Critical 2: PyPI pip install must not bundle transformers>=5.8.0 or swallow failures."""
     for rel_script in ("scripts/start_colab_ssh_runtime.sh", "scripts/run_remote_gpu.sh"):
         txt = (PROJECT_ROOT / rel_script).read_text(encoding="utf-8")
         # Normalize backslash line continuations into single logical commands
@@ -1210,8 +1211,8 @@ def test_remote_shell_scripts_split_transformers_from_pypi_transaction() -> None
         ]
         assert len(tiktoken_pip_lines) == 1, f"Expected 1 tiktoken pip cmd in {rel_script}"
         main_pip = tiktoken_pip_lines[0]
-        assert "transformers>=5.26.0" not in main_pip, (
-            f"transformers>=5.26.0 must be split out of main PyPI transaction in {rel_script}"
+        assert "transformers" not in main_pip, (
+            f"transformers must be split out of main PyPI transaction in {rel_script}"
         )
         assert "|| true" not in main_pip, (
             f"Main PyPI pip install must not hide errors behind '|| true' in {rel_script}"
@@ -1444,9 +1445,9 @@ def test_cli_05_routes_fusion_resume_preserves_deberta_and_llm_faa_gold_rows(
     deb_tbl.to_csv(preds_dir / "deberta_gold240_table.csv", index=False)
 
     llm_zs = cpu_faa.copy()
-    llm_zs["model"] = "qwen4_35b_a3b_zero_shot"
+    llm_zs["model"] = "qwen3_8_27b_zero_shot"
     llm_ql = cpu_faa.copy()
-    llm_ql["model"] = "qwen4_35b_a3b_qlora"
+    llm_ql["model"] = "qwen3_8_27b_qlora"
     pd.concat([llm_zs, llm_ql], ignore_index=True).to_csv(
         preds_dir / "llm_gold240_table.csv", index=False
     )
@@ -1493,8 +1494,8 @@ def test_cli_05_routes_fusion_resume_preserves_deberta_and_llm_faa_gold_rows(
     assert set(gpu_faa_out["model"].unique().tolist()) == {
         "deterministic_regex_parser",
         "deberta_v3_base",
-        "qwen4_35b_a3b_zero_shot",
-        "qwen4_35b_a3b_qlora",
+        "qwen3_8_27b_zero_shot",
+        "qwen3_8_27b_qlora",
     }
     assert len(gpu_faa_out) == 16
 
@@ -1695,5 +1696,205 @@ def test_stgat_early_stopping_subtracts_prior_shift() -> None:
     expected_brier = float(np.mean((y - true_p) ** 2))
     actual_brier = _compute_val_brier_with_prior_shift(raw_logits, y, pos_weight=pos_weight)
     assert actual_brier == pytest.approx(expected_brier, rel=1e-6, abs=1e-9)
+
+
+def test_qwen38_27b_dense_lora_targets_jinja_template_device_map_and_oom_backoff() -> None:
+    """Verify Qwen/Qwen3.8-27B dense targets, Jinja template safety, mtp filter, and OOM backoff."""
+    from airspace_grid.analysis.dl.qlora_llm import (
+        _score_rendered_prompts_log_odds,
+        build_qwen4_priority_device_map,
+        format_non_thinking_prompt,
+        select_qwen4_text_lora_targets,
+    )
+
+    # 1. Dense Qwen3_5ForConditionalGeneration hierarchy (no mtp module on instance)
+    class _MockQwen38LinearAttn(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.conv1d = nn.Conv1d(8, 8, kernel_size=4)
+            self.in_proj_qkv = nn.Linear(8, 24, bias=False)
+            self.in_proj_z = nn.Linear(8, 8, bias=False)
+            self.in_proj_a = nn.Linear(8, 4, bias=False)
+            self.in_proj_b = nn.Linear(8, 4, bias=False)
+            self.out_proj = nn.Linear(8, 8, bias=False)
+
+    class _MockQwen38SelfAttn(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.q_proj = nn.Linear(8, 8, bias=False)
+            self.k_proj = nn.Linear(8, 4, bias=False)
+            self.v_proj = nn.Linear(8, 4, bias=False)
+            self.o_proj = nn.Linear(8, 8, bias=False)
+            self.q_norm = nn.LayerNorm(8)
+            self.k_norm = nn.LayerNorm(4)
+
+    class _MockQwen38DenseMLP(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.gate_proj = nn.Linear(8, 16, bias=False)
+            self.up_proj = nn.Linear(8, 16, bias=False)
+            self.down_proj = nn.Linear(16, 8, bias=False)
+
+    class _MockQwen38Dense27BForConditionalGeneration(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            layer0 = nn.Module()
+            layer0.linear_attn = _MockQwen38LinearAttn()
+            layer0.mlp = _MockQwen38DenseMLP()
+
+            layer3 = nn.Module()
+            layer3.self_attn = _MockQwen38SelfAttn()
+            layer3.mlp = _MockQwen38DenseMLP()
+
+            lang = nn.Module()
+            lang.layers = nn.ModuleList([layer0, nn.Module(), nn.Module(), layer3])
+
+            visual = nn.Module()
+            vis_blk = nn.Module()
+            vis_blk.attn = nn.ModuleDict({"q_proj": nn.Linear(8, 8, bias=False)})
+            visual.blocks = nn.ModuleList([vis_blk])
+
+            self.model = nn.Module()
+            self.model.language_model = lang
+            self.model.visual = visual
+            self.lm_head = nn.Linear(8, 64, bias=False)
+
+    mock_qwen38 = _MockQwen38Dense27BForConditionalGeneration()
+    targets = select_qwen4_text_lora_targets(mock_qwen38)
+    expected_targets = sorted(
+        [
+            "model.language_model.layers.0.linear_attn.in_proj_qkv",
+            "model.language_model.layers.0.linear_attn.in_proj_z",
+            "model.language_model.layers.0.linear_attn.in_proj_a",
+            "model.language_model.layers.0.linear_attn.in_proj_b",
+            "model.language_model.layers.0.linear_attn.out_proj",
+            "model.language_model.layers.0.mlp.gate_proj",
+            "model.language_model.layers.0.mlp.up_proj",
+            "model.language_model.layers.0.mlp.down_proj",
+            "model.language_model.layers.3.self_attn.q_proj",
+            "model.language_model.layers.3.self_attn.k_proj",
+            "model.language_model.layers.3.self_attn.v_proj",
+            "model.language_model.layers.3.self_attn.o_proj",
+            "model.language_model.layers.3.mlp.gate_proj",
+            "model.language_model.layers.3.mlp.up_proj",
+            "model.language_model.layers.3.mlp.down_proj",
+        ]
+    )
+    assert targets == expected_targets
+    assert len(targets) == 15
+
+    # 2. Priority device_map for qwen3_5 filters ignored mtp.* tensors from safetensors index
+    qwen38_cfg = SimpleNamespace(
+        model_type="qwen3_5",
+        architectures=["Qwen3_5ForConditionalGeneration"],
+        text_config=SimpleNamespace(num_hidden_layers=4),
+    )
+    qwen38_weight_keys = [
+        "model.visual.blocks.0.attn.q_proj.weight",
+        "model.language_model.embed_tokens.weight",
+        "model.language_model.layers.0.linear_attn.in_proj_qkv.weight",
+        "model.language_model.layers.0.mlp.gate_proj.weight",
+        "model.language_model.layers.3.self_attn.q_proj.weight",
+        "model.language_model.norm.weight",
+        "lm_head.weight",
+        "mtp.layers.0.mlp.gate_proj.weight",
+    ]
+    dmap = build_qwen4_priority_device_map(
+        qwen38_cfg, vram_gb=96.0, weight_keys=qwen38_weight_keys
+    )
+    assert isinstance(dmap, dict)
+    assert dmap["model.visual"] == "cpu"
+    assert dmap["model.language_model.embed_tokens"] == 0
+    assert dmap["model.language_model.layers.0"] == 0
+    assert dmap["model.language_model.layers.3"] == 0
+    assert dmap["model.language_model.norm"] == 0
+    assert dmap["lm_head"] == 0
+    assert "mtp" not in dmap
+    assert not any(k.startswith("mtp.") for k in dmap)
+    for wk in qwen38_weight_keys:
+        if wk.startswith("mtp."):
+            continue
+        matches = [pfx for pfx in dmap if wk == pfx or wk.startswith(f"{pfx}.")]
+        assert len(matches) == 1, f"Weight key {wk!r} matched {matches} in device_map!"
+
+    # 3. Jinja chat_template safety: reject reasoning_effort='off', accept enable_thinking=False
+    class _MockQwen38JinjaTokenizer:
+        def __init__(self) -> None:
+            self.calls: list[dict[str, Any]] = []
+
+        def apply_chat_template(
+            self,
+            messages: list[dict[str, str]],
+            **kwargs: Any,
+        ) -> str:
+            self.calls.append(dict(kwargs))
+            if "reasoning_effort" in kwargs and kwargs["reasoning_effort"] not in (
+                "xhigh",
+                "medium",
+                "low",
+            ):
+                raise RuntimeError(
+                    f"Unexpected reasoning effort {kwargs['reasoning_effort']}. "
+                    "Supported types are xhigh (default), medium, and low."
+                )
+            user_txt = messages[-1]["content"]
+            if kwargs.get("enable_thinking", True) is False:
+                return (
+                    f"<|im_start|>user\n{user_txt}<|im_end|>\n"
+                    "<|im_start|>assistant\n<think>\n\n</think>\n\n"
+                )
+            return f"<|im_start|>user\n{user_txt}<|im_end|>\n<|im_start|>assistant\n<think>\n"
+
+    q38_tok = _MockQwen38JinjaTokenizer()
+    rendered_q38 = format_non_thinking_prompt(q38_tok, "Answer YES or NO:")
+    assert q38_tok.calls[0].get("enable_thinking") is False
+    assert "reasoning_effort" not in q38_tok.calls[0]
+    assert rendered_q38.endswith("<|im_start|>assistant\n<think>\n\n</think>\n\n")
+
+    # 4. OOM micro-batch halving backoff in _score_rendered_prompts_log_odds
+    class _OomBatchTok:
+        def __call__(self, texts: list[str], **kwargs: Any) -> Any:
+            return SimpleNamespace(
+                to=lambda dev: {
+                    "input_ids": torch.ones((len(texts), 3), dtype=torch.long),
+                    "attention_mask": torch.ones((len(texts), 3), dtype=torch.long),
+                }
+            )
+
+    class _OomAboveTwoModel(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.p = nn.Parameter(torch.zeros(1))
+            self.seen_batch_sizes: list[int] = []
+
+        def forward(
+            self,
+            input_ids: torch.Tensor,
+            attention_mask: torch.Tensor | None = None,
+            logits_to_keep: int = 1,
+        ) -> SimpleNamespace:
+            bs = int(input_ids.size(0))
+            self.seen_batch_sizes.append(bs)
+            if bs > 2:
+                raise RuntimeError("CUDA out of memory. Tried to allocate 2.00 GiB")
+            logits = torch.zeros((bs, 1, 8), dtype=torch.float32)
+            logits[:, 0, 1] = 2.5
+            logits[:, 0, 2] = -0.5
+            return SimpleNamespace(logits=logits)
+
+    oom_mdl = _OomAboveTwoModel()
+    scores = _score_rendered_prompts_log_odds(
+        oom_mdl,
+        _OomBatchTok(),
+        [f"prompt {i}" for i in range(5)],
+        yes_id=1,
+        no_id=2,
+        max_seq_len=32,
+        batch_size=8,
+    )
+    assert scores.shape == (5,)
+    np.testing.assert_allclose(scores, np.full(5, 3.0, dtype=np.float32), atol=1e-6)
+    assert oom_mdl.seen_batch_sizes == [5, 4, 2, 2, 1]
+
 
 

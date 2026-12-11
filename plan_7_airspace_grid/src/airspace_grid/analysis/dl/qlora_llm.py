@@ -1,4 +1,4 @@
-"""Qwen/Qwen4-35B-A3B (35B MoE / 3B Active) Zero-Shot & QLoRA Engine for FAA & 3D UTM Briefings."""
+"""Qwen/Qwen3.8-27B (27.8B Dense Gated-DeltaNet) Zero-Shot & QLoRA Engine for FAA & 3D UTM."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ from airspace_grid.analysis.dl.deberta_faa import evaluate_faa_predictions_on_go
 from airspace_grid.config import RANDOM_SEED
 from airspace_grid.evaluation import compute_ece
 
-DEFAULT_FLAGSHIP_LLM_MODEL: str = "Qwen/Qwen4-35B-A3B"
+DEFAULT_FLAGSHIP_LLM_MODEL: str = "Qwen/Qwen3.8-27B"
 DEFAULT_MID_LLM_MODEL: str = "Qwen/Qwen3-14B"
 DEFAULT_SMALL_LLM_MODEL: str = "Qwen/Qwen3-8B"
 
@@ -95,9 +95,9 @@ def cuda_total_memory_gib(total_bytes: int | float) -> float:
 
 
 def select_default_llm_for_vram(vram_gb: float) -> str:
-    """Select flagship `Qwen/Qwen4-35B-A3B` on >=42 GB GPUs (RTX PRO 6000 96 GB / A100 80 GB)."""
+    """Select flagship `Qwen/Qwen3.8-27B` on >=36 GB GPUs (RTX PRO 6000 96 GB / A100 / L40S)."""
     v = float(vram_gb)
-    if v >= 42.0:
+    if v >= 36.0:
         return DEFAULT_FLAGSHIP_LLM_MODEL
     if v >= 20.0:
         return DEFAULT_MID_LLM_MODEL
@@ -178,11 +178,12 @@ def format_non_thinking_prompt(
     *,
     system_prompt: str | None = None,
 ) -> str:
-    """Format chat prompt with thinking off (`reasoning_effort='off'`, `enable_thinking=False`).
+    """Format chat prompt with thinking off (`enable_thinking=False` / `reasoning_effort='off'`).
 
-    Prevents `Qwen4`'s `encoding_qwen4.py` (`tiktoken`-backed, default `reasoning_effort='high'`)
-    or `Qwen3` Jinja chat templates from emitting token `248068` (`'<think>'`) first, preserving
-    direct next-token `YES`/`NO` log-odds and deterministic JSON generation.
+    Prioritizes `enable_thinking=False, preserve_thinking=False` (without passing unsupported
+    `reasoning_effort='off'`) for `Qwen/Qwen3.8-27B` / `Qwen3.5` Jinja templates (accepting only
+    `xhigh|medium|low` if `reasoning_effort` is checked), while preserving `reasoning_effort='off'`
+    first when a tokenizer explicitly exposes `reasoning_effort` without `enable_thinking`.
     """
     if not hasattr(tokenizer, "apply_chat_template"):
         return f"{system_prompt}\n\n{user_prompt}" if system_prompt else user_prompt
@@ -193,54 +194,71 @@ def format_non_thinking_prompt(
     messages.append({"role": "user", "content": user_prompt})
 
     fn = tokenizer.apply_chat_template
-    desired_non_thinking = {
-        "reasoning_effort": "off",
-        "enable_thinking": False,
-        "preserve_thinking": False,
-    }
-    call_kwargs: dict[str, Any] = {
-        "tokenize": False,
-        "add_generation_prompt": True,
-    }
+    has_var_kw = False
+    param_names: set[str] = set()
     try:
         sig = inspect.signature(fn)
         has_var_kw = any(
             p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
         )
-        for k, v in desired_non_thinking.items():
-            if has_var_kw or k in sig.parameters:
-                call_kwargs[k] = v
+        param_names = set(sig.parameters)
     except (TypeError, ValueError):
-        call_kwargs.update(desired_non_thinking)
+        has_var_kw = True
 
-    rendered: Any = None
-    fallback_attempts = [
-        call_kwargs,
-        {
+    attempts: list[dict[str, Any]] = []
+    if has_var_kw or "enable_thinking" in param_names:
+        if has_var_kw or "preserve_thinking" in param_names:
+            attempts.append(
+                {
+                    "tokenize": False,
+                    "add_generation_prompt": True,
+                    "enable_thinking": False,
+                    "preserve_thinking": False,
+                }
+            )
+        attempts.append(
+            {
+                "tokenize": False,
+                "add_generation_prompt": True,
+                "enable_thinking": False,
+            }
+        )
+    if has_var_kw or "reasoning_effort" in param_names:
+        re_kw: dict[str, Any] = {
             "tokenize": False,
             "add_generation_prompt": True,
             "reasoning_effort": "off",
-            "preserve_thinking": False,
-        },
-        {"tokenize": False, "add_generation_prompt": True, "enable_thinking": False},
-        {"tokenize": False, "add_generation_prompt": True},
-    ]
-    for kw in fallback_attempts:
+        }
+        if has_var_kw or "preserve_thinking" in param_names:
+            re_kw["preserve_thinking"] = False
+        attempts.append(re_kw)
+        if has_var_kw or "enable_thinking" in param_names:
+            both_kw = dict(re_kw)
+            both_kw["enable_thinking"] = False
+            attempts.append(both_kw)
+    attempts.append({"tokenize": False, "add_generation_prompt": True})
+
+    best_rendered: str | None = None
+    for kw in attempts:
         try:
             rendered = fn(messages, **kw)
-            break
-        except TypeError:
+        except Exception:
             continue
+        if rendered is None:
+            continue
+        cand = str(rendered)
+        best_rendered = cand
+        if not cand.rstrip().endswith("<think>"):
+            return cand
 
-    if rendered is None:
+    if best_rendered is None:
         return user_prompt
 
-    out_str = str(rendered)
-    # Safety guard: if an older template still left an unclosed trailing `<think>`, close it cleanly
-    stripped = out_str.rstrip()
+    # Safety guard: if a template still left an unclosed trailing `<think>`, close it cleanly
+    stripped = best_rendered.rstrip()
     if stripped.endswith("<think>") and "</think>" not in stripped.split("<think>")[-1]:
-        out_str = f"{stripped}\n\n</think>\n\n"
-    return out_str
+        return f"{stripped}\n\n</think>\n\n"
+    return best_rendered
 
 
 def select_qwen4_text_lora_targets(model: nn.Module) -> list[str]:
@@ -300,8 +318,8 @@ def select_qwen4_text_lora_targets(model: nn.Module) -> list[str]:
 def build_max_memory_map(vram_gb: float, *, cpu_gib: int = 140) -> dict[int | str, str]:
     """Cap GPU allocation (`81GiB` on `96 GB` RTX PRO 6000) with host RAM spill (`140GiB`).
 
-    Protects `96 GB` VRAM against `Qwen/Qwen4-35B-A3B`'s `113.65 GB` raw `bf16` footprint (`35B`
-    MoE + `41 GB` sparse `20B` PLE n-gram table at layer 2 + `2B` `mtp.*` + `model.visual.*`).
+    Protects `96 GB` VRAM during `Qwen/Qwen3.8-27B` QLoRA/bf16 LoRA (`55.6 GB` raw `bf16`,
+    ~`18 GiB` in 4-bit NF4 with `model.visual` offloaded to CPU) as well as larger MoE models.
     """
     gpu_gib = max(16, int(min(float(vram_gb) * 0.85, float(vram_gb) - 10.0)))
     return {0: f"{gpu_gib}GiB", "cpu": f"{int(cpu_gib)}GiB"}
@@ -424,6 +442,15 @@ def _is_cpu_offload_module(module_prefix: str, *, offload_ple: bool) -> bool:
     return False
 
 
+def _model_ignores_mtp_on_load(hf_cfg: Any) -> bool:
+    """True for `qwen3_5` / VL classes whose `_keys_to_ignore_on_load_unexpected` omits `mtp.*`."""
+    mt = str(getattr(hf_cfg, "model_type", "") or "").strip().lower()
+    if mt in {"qwen3_5", "qwen2_5_vl", "qwen3_vl"}:
+        return True
+    archs = [str(a).strip() for a in (getattr(hf_cfg, "architectures", []) or ())]
+    return any(a.startswith("Qwen3_5") for a in archs)
+
+
 def _resolve_qwen4_tensor_keys(
     hf_cfg: Any,
     *,
@@ -431,7 +458,7 @@ def _resolve_qwen4_tensor_keys(
     allow_hub_index: bool,
 ) -> list[str]:
     """Inspect meta-initialized module hierarchy or safetensors index without loading weights."""
-    discovered: list[str] = []
+    ignore_mtp = _model_ignores_mtp_on_load(hf_cfg)
     if hasattr(hf_cfg, "to_dict"):
         try:
             from accelerate import init_empty_weights
@@ -441,9 +468,17 @@ def _resolve_qwen4_tensor_keys(
                 meta_mdl = AutoModelForImageTextToText.from_config(
                     hf_cfg, trust_remote_code=True
                 )
-            discovered.extend(name for name, _ in meta_mdl.named_parameters())
-            discovered.extend(name for name, _ in meta_mdl.named_buffers())
+            discovered = sorted(
+                {name for name, _ in meta_mdl.named_parameters()}
+                | {name for name, _ in meta_mdl.named_buffers()}
+            )
             del meta_mdl
+            if discovered:
+                return (
+                    [k for k in discovered if not k.startswith("mtp.")]
+                    if ignore_mtp
+                    else discovered
+                )
         except Exception:
             pass
 
@@ -455,7 +490,7 @@ def _resolve_qwen4_tensor_keys(
             cached = try_to_load_from_cache(model_id, "model.safetensors.index.json")
             if isinstance(cached, str):
                 idx_path = cached
-            elif allow_hub_index and not discovered:
+            elif allow_hub_index:
                 idx_path = hf_hub_download(model_id, "model.safetensors.index.json")
         except Exception:
             idx_path = None
@@ -463,19 +498,17 @@ def _resolve_qwen4_tensor_keys(
             try:
                 with open(idx_path, encoding="utf-8") as fh:
                     weight_map = json.load(fh).get("weight_map", {})
-                if isinstance(weight_map, dict):
-                    discovered.extend(str(k) for k in weight_map)
+                if isinstance(weight_map, dict) and weight_map:
+                    keys = sorted(str(k) for k in weight_map)
+                    return [k for k in keys if not k.startswith("mtp.")] if ignore_mtp else keys
             except Exception:
                 pass
-
-    if discovered:
-        return sorted(set(discovered))
 
     text_cfg = getattr(hf_cfg, "text_config", None)
     num_layers = int(
         getattr(text_cfg, "num_hidden_layers", None)
         or getattr(hf_cfg, "num_hidden_layers", None)
-        or 40
+        or 64
     )
     mt = str(getattr(hf_cfg, "model_type", "") or "").strip().lower()
     synth = [
@@ -483,21 +516,27 @@ def _resolve_qwen4_tensor_keys(
         "model.language_model.embed_tokens.weight",
         "model.language_model.norm.weight",
         "lm_head.weight",
-        "mtp.layers.0.self_attn.q_proj.weight",
     ]
+    if not ignore_mtp:
+        synth.append("mtp.layers.0.self_attn.q_proj.weight")
     for layer_idx in range(num_layers):
         synth.append(f"model.language_model.layers.{layer_idx}.input_layernorm.weight")
         synth.append(
             f"model.language_model.layers.{layer_idx}.post_attention_layernorm.weight"
         )
         attn_kind = "self_attn" if layer_idx % 4 == 3 else "linear_attn"
-        synth.append(f"model.language_model.layers.{layer_idx}.{attn_kind}.out_proj.weight")
-        synth.append(
-            f"model.language_model.layers.{layer_idx}.mlp.shared_expert.gate_proj.weight"
-        )
-        synth.append(f"model.language_model.layers.{layer_idx}.mlp.experts.gate_up_proj")
-        if mt == "qwen4_moe" and layer_idx == 2:
-            synth.append("model.language_model.layers.2.ple_ngram_embed.weight")
+        attn_leaf = "o_proj" if attn_kind == "self_attn" else "out_proj"
+        synth.append(f"model.language_model.layers.{layer_idx}.{attn_kind}.{attn_leaf}.weight")
+        if mt == "qwen4_moe":
+            synth.append(
+                f"model.language_model.layers.{layer_idx}.mlp.shared_expert.gate_proj.weight"
+            )
+            synth.append(f"model.language_model.layers.{layer_idx}.mlp.experts.gate_up_proj")
+            if layer_idx == 2:
+                synth.append("model.language_model.layers.2.ple_ngram_embed.weight")
+        else:
+            for proj in ("gate_proj", "up_proj", "down_proj"):
+                synth.append(f"model.language_model.layers.{layer_idx}.mlp.{proj}.weight")
     return synth
 
 
@@ -511,9 +550,10 @@ def build_qwen4_priority_device_map(
 ) -> dict[str, int | str] | str:
     """Build a disjoint `accelerate` `device_map` offloading `visual`, `mtp`, and `ple` to CPU.
 
-    Prevents sequential `device_map='auto'` from placing `model.visual` and layer-2
-    `ple_ngram_embed` (`41 GB`) on GPU `0` ahead of active `model.language_model.layers.*` blocks,
-    keeping all 40 active MoE decoder layers, `embed_tokens`, `norm`, and `lm_head` on GPU `0`.
+    Prevents sequential `device_map='auto'` from placing `model.visual` (and optional `mtp`/`ple`
+    subtrees) on GPU `0` ahead of active `model.language_model.layers.*` blocks, keeping text
+    decoder layers, `embed_tokens`, `norm`, and `lm_head` on GPU `0`. Filters `mtp.*` keys for
+    models such as `Qwen/Qwen3.8-27B` (`qwen3_5`) where `mtp.*` is ignored on load.
     """
     loader_kind = detect_model_loader_kind(
         getattr(hf_cfg, "model_type", ""),
@@ -529,6 +569,8 @@ def build_qwen4_priority_device_map(
             hf_cfg, model_id=model_id, allow_hub_index=allow_hub_index
         )
     )
+    if _model_ignores_mtp_on_load(hf_cfg):
+        raw_keys = [k for k in raw_keys if not str(k).strip().startswith("mtp.")]
     if not raw_keys:
         return "auto"
 
@@ -675,12 +717,12 @@ def load_quantized_or_bf16_lora_model(
     _model_loader: Callable[..., nn.Module] | None = None,
     _peft_attacher: Callable[..., nn.Module] | None = None,
 ) -> dict[str, Any]:
-    """Load `Qwen/Qwen4-35B-A3B` in 4-bit NF4 with priority CPU offload & `sm_120` bf16 fallback.
+    """Load `Qwen/Qwen3.8-27B` in 4-bit NF4 with `model.visual` CPU offload & bf16 fallback.
 
-    Offloads unused `model.visual`, `mtp`, and the `41 GB` sparse `ple_ngram_embed` table to CPU
-    while keeping all 40 active MoE text layers on GPU `0` under `max_memory={0: '81GiB', 'cpu':
-    '140GiB'}`. If Blackwell `sm_120` 4-bit kernels fail on a `>= 76.0 GiB` GPU, falls back to
-    native `torch.bfloat16` LoRA under the exact same priority `device_map` and `max_memory` cap.
+    Offloads unused `model.visual` (and optional `mtp`/`ple` subtrees) to CPU while keeping all
+    active text layers on GPU `0` under `max_memory={0: '81GiB', 'cpu': '140GiB'}`. If Blackwell
+    `sm_120` 4-bit kernels fail, falls back cleanly to native `torch.bfloat16` LoRA on GPUs
+    meeting the size threshold (`>= 64 GiB` for 27B; `>= 76 GiB` for >=35B models).
     """
     if require_cuda:
         require_cuda_and_download_flag(
@@ -734,10 +776,12 @@ def load_quantized_or_bf16_lora_model(
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
 
-        if float(vram_gb) < 76.0:
+        low_id = model_id.lower()
+        min_bf16_vram = 76.0 if ("35b" in low_id or "70b" in low_id) else 64.0
+        if float(vram_gb) < min_bf16_vram:
             raise RuntimeError(
-                f"4-bit NF4 load failed for {model_id} on {vram_gb:.1f} GiB GPU (< 76.0 GiB bf16 "
-                f"fallback threshold): {exc_4bit}"
+                f"4-bit NF4 load failed for {model_id} on {vram_gb:.1f} GiB GPU "
+                f"(< {min_bf16_vram:.1f} GiB bf16 fallback threshold): {exc_4bit}"
             ) from exc_4bit
 
         precision_mode = "bf16_lora_fallback"
@@ -862,6 +906,27 @@ def _forward_last_token_logits(
     return out.logits[:, -1, :].float(), use_logits_to_keep
 
 
+def _is_oom_exception(exc: BaseException) -> bool:
+    """Return True when an exception signals GPU/CPU out-of-memory."""
+    oom_cls = getattr(torch, "OutOfMemoryError", ())
+    if oom_cls and isinstance(exc, oom_cls):
+        return True
+    cuda_oom = getattr(getattr(torch, "cuda", None), "OutOfMemoryError", ())
+    if cuda_oom and isinstance(exc, cuda_oom):
+        return True
+    msg = str(exc).lower()
+    return "out of memory" in msg or "cuda error: out of memory" in msg
+
+
+def _clear_cuda_cache() -> None:
+    """Best-effort cache cleanup after OOM or large stage transitions."""
+    import gc
+
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
 def _score_rendered_prompts_log_odds(
     model: Any,
     tokenizer: Any,
@@ -876,24 +941,42 @@ def _score_rendered_prompts_log_odds(
     dev = _model_input_device(model)
     chunks: list[np.ndarray] = []
     use_ltk = True
+    n_total = len(rendered_prompts)
+    cur_bs = max(1, int(batch_size))
+    st = 0
     with torch.no_grad():
-        for st in range(0, len(rendered_prompts), batch_size):
-            batch_txt = list(rendered_prompts[st : st + batch_size])
-            enc = tokenizer(
-                batch_txt,
-                return_tensors="pt",
-                padding=True,
-                truncation=True,
-                max_length=max_seq_len,
-            ).to(dev)
-            last_logits, use_ltk = _forward_last_token_logits(
-                model,
-                enc["input_ids"],
-                enc["attention_mask"],
-                use_logits_to_keep=use_ltk,
-            )
-            z = compute_yes_no_log_odds(last_logits, yes_token_id=yes_id, no_token_id=no_id)
-            chunks.append(z.cpu().numpy())
+        while st < n_total:
+            batch_txt = list(rendered_prompts[st : st + cur_bs])
+            enc = None
+            last_logits = None
+            z = None
+            try:
+                enc = tokenizer(
+                    batch_txt,
+                    return_tensors="pt",
+                    padding=True,
+                    truncation=True,
+                    max_length=max_seq_len,
+                ).to(dev)
+                last_logits, use_ltk = _forward_last_token_logits(
+                    model,
+                    enc["input_ids"],
+                    enc["attention_mask"],
+                    use_logits_to_keep=use_ltk,
+                )
+                z = compute_yes_no_log_odds(last_logits, yes_token_id=yes_id, no_token_id=no_id)
+                chunks.append(z.detach().cpu().numpy())
+                st += len(batch_txt)
+            except RuntimeError as exc:
+                if cur_bs <= 1 or not _is_oom_exception(exc):
+                    raise
+                enc = None
+                last_logits = None
+                z = None
+                _clear_cuda_cache()
+                cur_bs = max(1, cur_bs // 2)
+            finally:
+                del enc, last_logits, z
     if not chunks:
         return np.empty((0,), dtype=np.float32)
     return np.concatenate(chunks, axis=0).astype(np.float32)
@@ -911,29 +994,47 @@ def _generate_json_extractions(
     model.eval()
     dev = _model_input_device(model)
     results: list[dict[str, Any]] = []
+    n_total = len(rendered_prompts)
+    cur_bs = max(1, int(batch_size))
+    st = 0
     with torch.no_grad():
-        for st in range(0, len(rendered_prompts), batch_size):
-            batch_txt = list(rendered_prompts[st : st + batch_size])
-            enc = tokenizer(
-                batch_txt,
-                return_tensors="pt",
-                padding=True,
-                truncation=True,
-                max_length=max_seq_len,
-            ).to(dev)
-            in_len = enc["input_ids"].size(1)
-            gen_ids = model.generate(
-                **enc,
-                max_new_tokens=max_new_tokens,
-                do_sample=False,
-                use_cache=True,
-                pad_token_id=tokenizer.pad_token_id,
-                eos_token_id=tokenizer.eos_token_id,
-            )
-            new_tokens = gen_ids[:, in_len:]
-            decoded = tokenizer.batch_decode(new_tokens, skip_special_tokens=True)
-            for txt in decoded:
-                results.append(parse_faa_llm_json_output(txt))
+        while st < n_total:
+            batch_txt = list(rendered_prompts[st : st + cur_bs])
+            enc = None
+            gen_ids = None
+            new_tokens = None
+            try:
+                enc = tokenizer(
+                    batch_txt,
+                    return_tensors="pt",
+                    padding=True,
+                    truncation=True,
+                    max_length=max_seq_len,
+                ).to(dev)
+                in_len = enc["input_ids"].size(1)
+                gen_ids = model.generate(
+                    **enc,
+                    max_new_tokens=max_new_tokens,
+                    do_sample=False,
+                    use_cache=True,
+                    pad_token_id=tokenizer.pad_token_id,
+                    eos_token_id=tokenizer.eos_token_id,
+                )
+                new_tokens = gen_ids[:, in_len:].detach().cpu()
+                decoded = tokenizer.batch_decode(new_tokens, skip_special_tokens=True)
+                for txt in decoded:
+                    results.append(parse_faa_llm_json_output(txt))
+                st += len(batch_txt)
+            except RuntimeError as exc:
+                if cur_bs <= 1 or not _is_oom_exception(exc):
+                    raise
+                enc = None
+                gen_ids = None
+                new_tokens = None
+                _clear_cuda_cache()
+                cur_bs = max(1, cur_bs // 2)
+            finally:
+                del enc, gen_ids, new_tokens
     return results
 
 
@@ -1198,6 +1299,7 @@ def _train_yes_no_qlora_adapter(
             bs = len(idx)
             run_loss += float(loss.detach().cpu().item()) * bs
             seen += bs
+            del enc, last_logits, z, yt, loss
 
             if b_i % grad_accum_steps == 0 or b_i == n_batches:
                 torch.nn.utils.clip_grad_norm_(trainable, 1.0)
@@ -1295,6 +1397,7 @@ def _train_faa_joint_qlora_adapter(
             bs = len(idx)
             run_bce += float(bce_loss.detach().cpu().item()) * bs
             seen += bs
+            del enc, last_logits, z, yt, bce_loss
 
             if n_sft > 0:
                 sft_idx = [
@@ -1312,6 +1415,7 @@ def _train_faa_joint_qlora_adapter(
                     ((float(sft_weight) * sft_loss) / grad_accum_steps).backward()
                     run_sft += float(sft_loss.detach().cpu().item()) * bs
                     sft_seen += bs
+                del sft_batch, sft_loss
 
             if b_i % grad_accum_steps == 0 or b_i == n_batches:
                 torch.nn.utils.clip_grad_norm_(trainable, 1.0)
@@ -1390,7 +1494,7 @@ def run_qwen4_dual_benchmarks(
     epochs: int = 1,
     train_batch_size: int = 4,
     grad_accum_steps: int = 4,
-    eval_batch_size: int = 24,
+    eval_batch_size: int = 8,
     lr: float = 1e-4,
     lora_r: int = 16,
     lora_alpha: int = 32,
@@ -1542,7 +1646,7 @@ def run_qwen4_dual_benchmarks(
             batch_size=eval_batch_size,
         )
         gold_zs_json = _generate_json_extractions(
-            peft_model, tokenizer, gold_json_prompts, batch_size=max(4, eval_batch_size // 2)
+            peft_model, tokenizer, gold_json_prompts, batch_size=max(2, eval_batch_size // 2)
         )
 
     # Also evaluate Zero-Shot UTM Tactical Briefings BEFORE QLoRA updates adapter weights!
@@ -1646,7 +1750,7 @@ def run_qwen4_dual_benchmarks(
         batch_size=eval_batch_size,
     )
     gold_ql_json = _generate_json_extractions(
-        peft_model, tokenizer, gold_json_prompts, batch_size=max(4, eval_batch_size // 2)
+        peft_model, tokenizer, gold_json_prompts, batch_size=max(2, eval_batch_size // 2)
     )
 
     # Reset LoRA weights cleanly to initial state before Adapter Run B: Section 3.2 UTM QLoRA!
@@ -1800,15 +1904,23 @@ def run_qwen4_dual_benchmarks(
     }
 
 
+QWEN_TEXT_LORA_LEAF_NAMES = QWEN4_TEXT_LORA_LEAF_NAMES
+select_qwen_text_lora_targets = select_qwen4_text_lora_targets
+build_qwen_priority_device_map = build_qwen4_priority_device_map
+run_qwen_dual_benchmarks = run_qwen4_dual_benchmarks
+
+
 __all__ = [
     "DEFAULT_FLAGSHIP_LLM_MODEL",
     "DEFAULT_MID_LLM_MODEL",
     "DEFAULT_SMALL_LLM_MODEL",
     "LLM_INT8_SKIP_MODULES",
     "QWEN4_TEXT_LORA_LEAF_NAMES",
+    "QWEN_TEXT_LORA_LEAF_NAMES",
     "build_causal_json_sft_batch",
     "build_max_memory_map",
     "build_qwen4_priority_device_map",
+    "build_qwen_priority_device_map",
     "compute_causal_sft_loss",
     "compute_yes_no_log_odds",
     "cuda_total_memory_gib",
@@ -1819,6 +1931,8 @@ __all__ = [
     "require_cuda_and_download_flag",
     "resolve_hf_model_revision",
     "run_qwen4_dual_benchmarks",
+    "run_qwen_dual_benchmarks",
     "select_default_llm_for_vram",
     "select_qwen4_text_lora_targets",
+    "select_qwen_text_lora_targets",
 ]

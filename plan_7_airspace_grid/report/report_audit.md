@@ -2,8 +2,8 @@
 
 - Verdict: **CPU PREVIEW PASS (8/8 applicable gates passed; Gate 9 GPU provenance PENDING)**
 - Mode: CPU PREVIEW (watermarked: CPU PREVIEW – GPU results pending)
-- Generated (UTC): `2026-12-10T13:24:02+00:00`
-- PDF: `report/CS482_GroupX_LowAltitudeAirspaceGrid.pdf` (534,138 bytes)
+- Generated (UTC): `2026-12-11T05:31:23+00:00`
+- PDF: `report/CS482_GroupX_LowAltitudeAirspaceGrid.pdf` (533,838 bytes)
 - Main-text length: `4.70` A4 pages (limit 3.0-5.0, target 4.5-4.8)
 - Numeric claims traced: `159` used in the report (registry size 228)
 

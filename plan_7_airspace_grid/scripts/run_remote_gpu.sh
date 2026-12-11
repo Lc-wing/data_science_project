@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Disconnect-proof Direct SSH / tmux launcher for Plan 7 on NVIDIA RTX PRO 6000 (96 GB).
-# Bootstraps CUDA 12.8 (sm_120) + Qwen/Qwen4-35B-A3B dependencies, executes
+# Bootstraps CUDA 12.8 (sm_120) + Qwen/Qwen3.8-27B dependencies, executes
 # `scripts/05_dl_and_llm_gpu.py --allow-weight-download --resume` + `04_grid_management_and_hengqin.py`
 # inside tmux, and bundles `plan7_rtx_pro6000_outputs.tar.gz` for `scp` transfer back.
 
@@ -100,9 +100,9 @@ PY
         jupyter_http_over_ws \
         psutil
 
-    "${PYTHON_BIN}" -m pip install -U "transformers>=5.26.0" >/dev/null 2>&1 || true
-    if ! "${PYTHON_BIN}" -c "from transformers.models.auto.configuration_auto import CONFIG_MAPPING; assert 'qwen4_moe' in CONFIG_MAPPING" >/dev/null 2>&1; then
-        echo "[Plan 7 Remote GPU] Upgrading transformers from GitHub main for qwen4_moe support..."
+    "${PYTHON_BIN}" -m pip install -U "transformers>=5.8.0" >/dev/null 2>&1 || true
+    if ! "${PYTHON_BIN}" -c "from transformers.models.auto.configuration_auto import CONFIG_MAPPING; assert 'qwen3_5' in CONFIG_MAPPING" >/dev/null 2>&1; then
+        echo "[Plan 7 Remote GPU] Upgrading transformers from GitHub main for qwen3_5 support..."
         "${PYTHON_BIN}" -m pip install -U "git+https://github.com/huggingface/transformers.git"
     fi
 

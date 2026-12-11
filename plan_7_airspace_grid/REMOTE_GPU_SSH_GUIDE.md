@@ -1,19 +1,19 @@
 # Remote NVIDIA RTX PRO 6000 (96 GB) Execution & Colab-SSH Operational Guide (`Plan 7`)
 
-This guide covers all three disconnect-proof workflows for running Step `05` (`3D ST-GATv2` `1M` & `10M` 5-seed ensembles, `Chronos-2` & `Chronos-Bolt-Base`, `microsoft/deberta-v3-base`, and flagship **`Qwen/Qwen4-35B-A3B`** Zero-Shot + QLoRA + 4-block `Val` OOF Meta-Fusion) on a rented **NVIDIA RTX PRO 6000 Blackwell (`96 GB` GDDR7, `sm_120`, CUDA `12.8+`)**.
+This guide covers all three disconnect-proof workflows for running Step `05` (`3D ST-GATv2` `1M` & `10M` 5-seed ensembles, `Chronos-2` & `Chronos-Bolt-Base`, `microsoft/deberta-v3-base`, and flagship **`Qwen/Qwen3.8-27B`** Zero-Shot + QLoRA + 4-block `Val` OOF Meta-Fusion) on a rented **NVIDIA RTX PRO 6000 Blackwell (`96 GB` GDDR7, `sm_120`, CUDA `12.8+`)**.
 
 ---
 
 ## 1. Architecture & Memory Safeguards on RTX PRO 6000 (`96 GB`)
 
-1. **Blackwell `sm_120` & `qwen4_moe` Auto-Bootstrap**:
-   - Both [`scripts/start_colab_ssh_runtime.sh`](scripts/start_colab_ssh_runtime.sh) and [`scripts/run_remote_gpu.sh`](scripts/run_remote_gpu.sh) detect Blackwell `sm_120` / CUDA `< 12.8` and automatically install PyTorch `cu128` wheels (`https://download.pytorch.org/whl/cu128`), `tiktoken` (required by `Qwen4`'s `encoding_qwen4.py`), `bitsandbytes>=0.45.5`, `peft`, `accelerate`, and `chronos-forecasting`.
-   - Both scripts verify `assert 'qwen4_moe' in CONFIG_MAPPING` and automatically upgrade `transformers` from `git+https://github.com/huggingface/transformers.git` whenever the PyPI release lags `5.26.0.dev0`.
-2. **`Qwen/Qwen4-35B-A3B` (`113.65 GB` Raw Weights) `max_memory` Protection**:
-   - `Qwen/Qwen4-35B-A3B` combines a `35B` MoE text backbone (`3B` active parameters, `40` layers alternating `3 × Gated DeltaNet` + `1 × Qwen Sparse Attention`) with a `41 GB` sparse `20B` PLE n-gram embedding table at layer `2`, `2B` `mtp.*` multi-token prediction layers, and `model.visual.*` blocks (`113.65 GB` raw `bf16` on disk).
-   - `load_quantized_or_bf16_lora_model` builds an explicit `build_qwen4_priority_device_map` (pinning `model.visual`, `mtp`, and `ple_ngram_embed` to `"cpu"` while placing all 40 `model.language_model.layers.*` on GPU `0`) paired with `max_memory={0: "81GiB", "cpu": "140GiB"}`, `llm_int8_enable_fp32_cpu_offload=True`, and `llm_int8_skip_modules=["visual", "mtp", "ple_ngram_embed", "lm_head", "gate", "shared_expert_gate", "indexer", "attn_hyper_connection", "mlp_hyper_connection"]` in both 4-bit NF4 and native `torch.bfloat16` LoRA fallback (`vram_gb >= 76.0`), with forward-probe checks on both branches, completion-only sliced SFT loss (`logits_to_keep`), and `use_cache=True` JSON decoding.
-   - `format_non_thinking_prompt` passes `reasoning_effort="off"`, `enable_thinking=False`, and `preserve_thinking=False` so `<think>` (`248068`) never hijacks single-token `YES`/`NO` log-odds.
-   - `select_qwen4_text_lora_targets` attaches LoRA (`r=16, lora_alpha=32, lora_dropout=0.05`) strictly to main text `nn.Linear` projections inside `model.language_model.layers.*`, excluding `visual`, `mtp`, 3D packed `mlp.experts`, `indexer`, `hyper_connection`, and `lm_head`.
+1. **Blackwell `sm_120` & `qwen3_5` Auto-Bootstrap**:
+   - Both [`scripts/start_colab_ssh_runtime.sh`](scripts/start_colab_ssh_runtime.sh) and [`scripts/run_remote_gpu.sh`](scripts/run_remote_gpu.sh) detect Blackwell `sm_120` / CUDA `< 12.8` and automatically install PyTorch `cu128` wheels (`https://download.pytorch.org/whl/cu128`), `tiktoken`, `bitsandbytes>=0.45.5`, `peft`, `accelerate`, and `chronos-forecasting`.
+   - Both scripts verify `assert 'qwen3_5' in CONFIG_MAPPING` and automatically upgrade `transformers` from `git+https://github.com/huggingface/transformers.git` whenever the PyPI release lacks native `qwen3_5` (`transformers>=5.8.0`).
+2. **`Qwen/Qwen3.8-27B` (`27B` Dense Hybrid Attention) `max_memory` & VRAM Protection**:
+   - `Qwen/Qwen3.8-27B` (`Qwen3_5ForConditionalGeneration`, `model_type="qwen3_5"`) stacks `64` dense text layers (`3 × Gated DeltaNet linear_attention` + `1 × Qwen3.5 full_attention`, `55.56 GB` BF16 across 18 shards) plus `model.visual` blocks and ignored `mtp.*` keys. Under 4-bit NF4 double quantization, static weights occupy ~`18–19 GiB` VRAM with large headroom on an RTX PRO 6000 (`96 GB`), and `OOM` micro-batch halving guards evaluation/generation.
+   - `load_quantized_or_bf16_lora_model` builds an explicit `build_qwen4_priority_device_map` (`build_qwen_priority_device_map`, pinning `model.visual` to `"cpu"`, filtering loader-ignored `mtp.*` weights, and placing all `64` `model.language_model.layers.*` on GPU `0`) paired with `max_memory={0: "81GiB", "cpu": "140GiB"}`, `llm_int8_enable_fp32_cpu_offload=True`, and `llm_int8_skip_modules=["visual", "mtp", "ple_ngram_embed", "lm_head", "gate", "shared_expert_gate", "indexer", "attn_hyper_connection", "mlp_hyper_connection"]` (using `eval_batch_size=8`, completion-only sliced SFT loss with `logits_to_keep`, and `use_cache=True` JSON decoding).
+   - `format_non_thinking_prompt` passes `enable_thinking=False` and `preserve_thinking=False` (skipping `reasoning_effort` on Jinja templates like `Qwen3.5/Qwen3.8` that reject `"off"`, while retaining `reasoning_effort="off"` for `Qwen4`) so `<think>` never hijacks single-token `YES`/`NO` log-odds.
+   - `select_qwen4_text_lora_targets` (`select_qwen_text_lora_targets`) attaches LoRA (`r=16, lora_alpha=32, lora_dropout=0.05`) strictly to text `nn.Linear` projections inside `model.language_model.layers.*`, excluding `visual`, `mtp`, 3D packed weights, and `lm_head`.
 
 ---
 

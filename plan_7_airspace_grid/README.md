@@ -6,7 +6,7 @@ Unified 5-section CS482 Data Science project combining **FAA UASFM / LAANC** cei
 
 - `src/airspace_grid/ingest/`: FAA UASFM, FAA UAS Sightings (gap audit), CMU TrajAir + KBTP ASOS, Hengqin–Macao OSM/Open-Meteo ingest.
 - `src/airspace_grid/grid/`: Non-leaky FAA narrative parser + manually audited 240-row gold set, airborne 3D voxelizer, H3 resolution-8 Hengqin–Macao grid, and SHA-256 freeze manifest (`data/frozen/FREEZE_MANIFEST.json`).
-- `src/airspace_grid/analysis/`: `H1a` Moran's $I$ / NB & logit GLMs, `H1b` cell-FE Poisson QMLE + Driscoll–Kraay, `H2` calibrated LightGBM + TreeSHAP + HLN-DM tests, `H3` counterfactual 3D A* rerouting + slot-holding Pareto engine, Hengqin–Macao transfer, and `analysis/dl/` (`3D ST-GATv2 1M/10M`, `Chronos-2`, `DeBERTa-v3-base`, `Qwen/Qwen4-35B-A3B` QLoRA/bf16-LoRA, Val OOF Meta-Fusion).
+- `src/airspace_grid/analysis/`: `H1a` Moran's $I$ / NB & logit GLMs, `H1b` cell-FE Poisson QMLE + Driscoll–Kraay, `H2` calibrated LightGBM + TreeSHAP + HLN-DM tests, `H3` counterfactual 3D A* rerouting + slot-holding Pareto engine, Hengqin–Macao transfer, and `analysis/dl/` (`3D ST-GATv2 1M/10M`, `Chronos-2`, `DeBERTa-v3-base`, `Qwen/Qwen3.8-27B` QLoRA/bf16-LoRA, Val OOF Meta-Fusion).
 - `src/airspace_grid/{figures.py,report.py}`: 300-DPI PNG + vector PDF figures, unified 5-section CS482 LaTeX compiler (`report/CS482_GroupX_LowAltitudeAirspaceGrid.pdf`), and automated 9-gate audit (`report/report_audit.md`).
 - `scripts/`: Numbered pipeline scripts `01`–`06`, `run_cpu_pipeline.py`, `start_colab_ssh_runtime.sh`, and `run_remote_gpu.sh`.
 - `notebooks/dl_llm_rtx_pro6000_colab_ssh.ipynb` & `REMOTE_GPU_SSH_GUIDE.md`: Turnkey remote NVIDIA RTX PRO 6000 (96 GB) execution over Colab SSH Local Runtime or SSH `tmux`.

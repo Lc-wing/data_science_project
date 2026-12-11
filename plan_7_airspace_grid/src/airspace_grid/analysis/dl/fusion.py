@@ -205,7 +205,7 @@ def fit_val_oof_meta_fusion(
     n_blocks: int = 4,
     seed: int = RANDOM_SEED,
 ) -> dict[str, Any]:
-    """Fit 4-block chronological `Val` OOF meta-fusion (`LGBM + ST-GATv2 + Chronos-2 + Qwen4`).
+    """Fit 4-block chronological `Val` OOF meta-fusion (LGBM + ST-GATv2 + Chronos-2 + Qwen3.8-27B).
 
     Writes aligned `321,640`-row `gpu_fused_val_df` (strictly OOF on `Val` Days `78–94` for Task 5
     `tau*` threshold selection) and `gpu_fused_test_df` (single-shot frozen evaluation on `Test`
@@ -339,7 +339,7 @@ def fit_val_oof_meta_fusion(
         val_out["y_flow_hat_chronos2"] = lgbm_f_val
         test_out["y_flow_hat_chronos2"] = lgbm_f_test
 
-    # 4. Qwen/Qwen4-35B-A3B Zero-Shot & QLoRA active-traffic tactical briefing scores
+    # 4. Qwen/Qwen3.8-27B Zero-Shot & QLoRA active-traffic tactical briefing scores
     m_llm_v = _merge_component(val_out, llm_val_scores_df, ["llm_zs_logit", "llm_qlora_logit"])
     m_llm_t = _merge_component(test_out, llm_test_scores_df, ["llm_zs_logit", "llm_qlora_logit"])
     has_llm = m_llm_v is not None and m_llm_t is not None
@@ -526,11 +526,11 @@ def evaluate_gpu_ablation_and_table2(
     *,
     lgbm_test_df: pd.DataFrame,
     gpu_fused_test_df: pd.DataFrame,
-    llm_model_id: str = "Qwen/Qwen4-35B-A3B",
+    llm_model_id: str = "Qwen/Qwen3.8-27B",
     n_boot: int = 1000,
     seed: int = RANDOM_SEED,
 ) -> dict[str, Any]:
-    """Evaluate all CPU, DL, Foundation TS, Qwen4 QLoRA & Val OOF Meta-Fusion arms for Table 2."""
+    """Evaluate CPU, DL, Foundation TS, Qwen3.8-27B QLoRA & Val OOF Meta-Fusion for Table 2."""
     df = gpu_fused_test_df.sort_values(
         ["date", "window_idx", "cell_id"], kind="mergesort"
     ).reset_index(drop=True)

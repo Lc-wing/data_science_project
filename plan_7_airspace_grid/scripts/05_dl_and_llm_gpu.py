@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Step 05 Remote RTX PRO 6000 (96 GB) GPU Runner: 3D ST-GATv2, Chronos-2, DeBERTa-v3 & Qwen4 QLoRA.
+"""Step 05 Remote RTX PRO 6000 (96 GB) GPU Runner: ST-GATv2, Chronos-2, DeBERTa & Qwen3.8-27B QLoRA.
 
 Hard-gated: refuses to download multi-GB Hugging Face weights or invoke CUDA unless BOTH
 `--allow-weight-download` is passed AND `torch.cuda.is_available()` is True.
@@ -59,7 +59,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
             "Step 05 Remote GPU Runner: 3D ST-GATv2 (1M & 10M, 5 seeds), Chronos-2 & "
-            "Chronos-Bolt-Base, DeBERTa-v3-base FAA audit, Qwen/Qwen4-35B-A3B Zero-Shot & "
+            "Chronos-Bolt-Base, DeBERTa-v3-base FAA audit, Qwen/Qwen3.8-27B Zero-Shot & "
             "QLoRA, and 4-block chronological Val OOF Meta-Fusion."
         )
     )
@@ -85,7 +85,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=str,
         default="auto",
         help=(
-            f"Hugging Face LLM ID or 'auto' (>=42 GB VRAM -> {DEFAULT_FLAGSHIP_LLM_MODEL}; "
+            f"Hugging Face LLM ID or 'auto' (>=36 GB VRAM -> {DEFAULT_FLAGSHIP_LLM_MODEL}; "
             ">=20 GB -> Qwen/Qwen3-14B; <20 GB -> Qwen/Qwen3-8B)."
         ),
     )
@@ -395,7 +395,7 @@ def main(argv: list[str] | None = None) -> int:
             stage_metrics["deberta_faa"] = meta_deb
             _free_cuda()
 
-    # 4. Stage 4: Qwen/Qwen4-35B-A3B Zero-Shot & QLoRA (Section 2 FAA + Section 3.2 3D UTM)
+    # 4. Stage 4: Qwen/Qwen3.8-27B Zero-Shot & QLoRA (Section 2 FAA + Section 3.2 3D UTM)
     if run_all or "llm" in run_set:
         llm_gold_p = preds_dir / "llm_gold240_table.csv"
         if (
@@ -420,7 +420,7 @@ def main(argv: list[str] | None = None) -> int:
                 epochs=args.llm_epochs,
                 train_batch_size=train_bs,
                 grad_accum_steps=grad_accum,
-                eval_batch_size=max(16, train_bs * 2),
+                eval_batch_size=max(8, train_bs * 2),
                 max_train_briefings=args.max_train_briefings,
                 seed=args.seed,
             )
