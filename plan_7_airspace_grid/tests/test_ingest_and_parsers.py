@@ -1,4 +1,4 @@
-"""Task 2 offline unit tests: multi-source downloaders, normalizers & Day-1 completeness audit."""
+"""Offline unit tests: multi-source downloaders, normalizers & Day-1 completeness audit."""
 
 from __future__ import annotations
 

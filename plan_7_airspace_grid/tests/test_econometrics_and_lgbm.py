@@ -1,4 +1,4 @@
-"""Task 4 TDD tests: evaluation metrics, H1a/H1b econometrics, Val-only calibration & TreeSHAP."""
+"""Unit tests: evaluation metrics, H1a/H1b econometrics, Val-only calibration & TreeSHAP."""
 
 from __future__ import annotations
 
@@ -774,7 +774,7 @@ def test_end_to_end_h1a_h1b_h2_on_synthetic_frozen_fixture(
 
 
 def test_build_l2_logistic_regression_handles_sklearn_c_and_alpha() -> None:
-    """Important #4: Panel GLM LogisticRegression must support both sklearn C and alpha APIs."""
+    """Panel GLM LogisticRegression must support both sklearn C and alpha APIs."""
     from airspace_grid.analysis.layer2_lgbm_shap import _make_l2_logistic_regression
 
     class _LegacySklearnLogReg:

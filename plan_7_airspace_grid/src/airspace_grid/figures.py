@@ -478,7 +478,7 @@ def _panel_interval_tracking(ax: plt.Axes, paths: ProjectPaths) -> None:
                     alpha=0.25,
                     lw=0,
                     step="mid",
-                    label="ST-GATv2 nominal 80% interval",
+                    label="ST-GATv2 80% int.",
                 )
     ax.step(t, seg["y_flow"], where="mid", color="k", lw=0.8, label="observed flow")
     ax.plot(t, seg["y_flow_hat_lgbm"], color="#2471a3", lw=0.9, label="LightGBM forecast")
@@ -501,7 +501,7 @@ def _panel_interval_tracking(ax: plt.Axes, paths: ProjectPaths) -> None:
     ax.set_ylabel("aircraft per window")
     ax.set_title("(b) Peak-burst interval tracking")
     ax.set_ylim(0, float(seg["y_flow"].max()) * 2.0 + 0.5)
-    ax.legend(frameon=False, loc="upper left", ncol=2, columnspacing=0.8, handlelength=1.2)
+    ax.legend(frameon=False, loc="upper left", ncol=1, handlelength=1.2)
 
 
 def _hengqin_gdf(paths: ProjectPaths) -> gpd.GeoDataFrame:
@@ -529,10 +529,10 @@ def _panel_hengqin_governance(ax: plt.Axes, gdf: gpd.GeoDataFrame) -> None:
         unauth.plot(ax=ax, facecolor="none", edgecolor="#333333", hatch="....", linewidth=0.2)
     handles = [Patch(color=_GOV_ZONE_COLORS[z], label=_GOV_ZONE_LABELS[z]) for z in zones]
     handles.append(
-        Patch(facecolor="white", edgecolor="#333333", hatch="....", label="not authorized")
+        Patch(facecolor="white", edgecolor="#333333", hatch="....", label="screened out")
     )
     x0, x1 = ax.get_xlim()
-    ax.set_xlim(x0, x1 + 1.30 * (x1 - x0))  # free space right of the map for the legend
+    ax.set_xlim(x0, x1 + 1.25 * (x1 - x0))  # free space right of the map for the legend
     ax.legend(
         handles=handles,
         frameon=False,

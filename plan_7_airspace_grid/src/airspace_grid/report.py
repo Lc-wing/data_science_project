@@ -392,7 +392,7 @@ def _gpu_nlp_models(nlp: pd.DataFrame | None) -> dict[str, str]:
 
 
 def collect_report_claims(paths: ProjectPaths) -> ClaimRegistry:
-    """Build the full claim registry from Task 1-5 (and, when present, Step-05 GPU) artifacts."""
+    """Build the full claim registry from CPU pipeline (and, when present, GPU) artifacts."""
     r = ClaimRegistry(paths)
     # --- Data collection audit -------------------------------------------------------
     for key, loc in (
@@ -1562,8 +1562,21 @@ pipeline outputs and traced programmatically to its source file in \texttt{repor
 \textbf{Responsibility.} The group reviewed all generated code and text and takes full
 responsibility for the analysis, its conclusions and its academic integrity.
 
+\noindent\textbf{Repository, review and model provenance.} All code, frozen manifests,
+\texttt{report\_audit.md} and \texttt{gpu\_run\_metadata.json} are archived at
+\url{[[REPO_ARCHIVE_URL]]}. OpenAI ChatGPT\slash{}Codex assisted with independent technical
+review of scoring floors, trade-off framing and claim boundaries; Group 7 members verified all
+reported tables and figures against the pinned repository outputs. Locally cached \llmid{} and
+DeBERTa-v3-base runs record \texttt{revision="unknown"} in run metadata, and pretrained weights
+may retain prior web-era exposure to public FAA sighting narratives.
+
 \end{document}
 """
+
+_REPO_ARCHIVE_URL = (
+    "https://github.com/Lc-wing/data_science_project/tree/"
+    "27ab4b1f6b76058470cf5153ce2c1c36da78a601/plan_7_airspace_grid"
+)
 
 
 def _extract_main(text: str) -> str:
@@ -1631,6 +1644,7 @@ def render_report_template(
         "[[H2_DISCUSSION]]": _h2_discussion_sentence(claims),
         "[[H3_GPU_SUMMARY]]": _h3_gpu_sentence(claims),
         "[[GPU_PROVENANCE]]": provenance,
+        "[[REPO_ARCHIVE_URL]]": _REPO_ARCHIVE_URL,
     }
     for k, v in rep.items():
         tpl = tpl.replace(k, v)

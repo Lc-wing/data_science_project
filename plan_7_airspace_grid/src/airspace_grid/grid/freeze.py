@@ -313,7 +313,7 @@ def freeze_all_panels(
     # 4. Assert zero split overlap before persisting
     split_audit = _assert_chronological_splits_disjoint(faa_incidents_df, trajair_panel_df)
 
-    # 5. Fit Train-only feature scalers & Train-only static cell capacity caps (for P1/P2 in Task 5)
+    # 5. Fit Train-only feature scalers & Train-only static cell capacity caps (for P1/P2 policies)
     traj_train = trajair_panel_df.loc[trajair_panel_df["split"] == "train"]
     faa_train = faa_incidents_df.loc[faa_incidents_df["split"] == "train"]
 

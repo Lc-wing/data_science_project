@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run Task 4 statistical econometrics (H1a, H1b), calibrated LightGBM (H2 CPU) & TreeSHAP."""
+"""Stage 03: Statistical econometrics (H1a, H1b), calibrated LightGBM (H2 CPU) & TreeSHAP."""
 
 from __future__ import annotations
 

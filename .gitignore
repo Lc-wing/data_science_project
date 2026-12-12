@@ -15,11 +15,9 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
-# Multi-agent orchestration state (keep root .agents/environment.json tracked)
+# Local agent/editor state
 .agents/
-!/.agents/
-/.agents/*
-!/.agents/environment.json
+.superpowers/
 
 # LaTeX build intermediates
 *.aux

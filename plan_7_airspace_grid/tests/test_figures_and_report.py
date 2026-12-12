@@ -1,6 +1,6 @@
-"""Task 7 tests: 300-DPI figures, unified 5-section LaTeX report, and the 9-gate PDF audit.
+"""Tests for 300-DPI figures, unified 5-section LaTeX report, and the 9-gate PDF audit.
 
-The heavy fixtures copy the real (git-tracked, < 25 MB) Task 1-5 artifacts into an isolated
+The heavy fixtures copy the real (git-tracked) CPU pipeline artifacts into an isolated
 `tmp_path` project tree so that figure generation, LaTeX compilation and the audit run fully
 offline without touching the committed `outputs/` or `report/` directories. The GPU fixture adds
 clearly-labelled *synthetic* RTX PRO 6000 artifacts (never written to the real project tree) to
@@ -228,7 +228,7 @@ def test_tex_has_exactly_five_required_sections_and_no_phase_split(
     assert not re.search(r"phase\s*[ab]\b", tex, flags=re.IGNORECASE)
     pdf_text = cpu_preview_build["pdf_text"]
     assert not re.search(r"phase\s*[ab]\b", pdf_text, flags=re.IGNORECASE)
-    # Mirrors plan_6 LaTeX conventions.
+    # Verify CS482 LaTeX layout conventions.
     assert r"\documentclass[11pt,a4paper]{article}" in tex
     assert r"\onehalfspacing" in tex
     assert r"\pagenumbering{roman}" in tex and r"\pagenumbering{arabic}" in tex
@@ -412,14 +412,14 @@ def test_causal_wording_scanner_and_synoptic_disclosure() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Final review regression tests (Critical #1, #2; Important #2, #5)
+# Report content and audit regression tests
 # ---------------------------------------------------------------------------
 
 
 def test_report_distinguishes_trajair_asos_from_hengqin_openmeteo(
     cpu_preview_build: dict,
 ) -> None:
-    """Critical #1: TrajAir weather is 5-min KBTP ASOS/METAR; Open-Meteo is Hengqin-Macao only."""
+    """TrajAir weather is 5-min KBTP ASOS/METAR; Open-Meteo is Hengqin-Macao only."""
     tex = Path(cpu_preview_build["tex_path"]).read_text(encoding="utf-8")
     assert "Hourly weather from Open-Meteo" not in tex
     assert "ASOS" in tex and "68,386" in tex
@@ -433,7 +433,7 @@ def test_report_distinguishes_trajair_asos_from_hengqin_openmeteo(
 def test_report_preserves_preregistered_h1b_and_train_only_faa_nlp(
     cpu_preview_build: dict,
 ) -> None:
-    """Critical #2: Pre-registered H1b direction (no HARKing) and Train-only FAA NLP split."""
+    """Pre-registered H1b direction (no HARKing) and Train-only FAA NLP split."""
     tex = Path(cpu_preview_build["tex_path"]).read_text(encoding="utf-8")
     sec1 = tex.split(r"\section{Data Collection and Preparation}")[0]
     assert "lower route-grid flow" not in sec1
@@ -443,7 +443,7 @@ def test_report_preserves_preregistered_h1b_and_train_only_faa_nlp(
 
 
 def test_pareto_separates_p2_lgbm_and_p2_gpu_curves(tmp_path: Path) -> None:
-    """Important #2a: _panel_pareto must plot P2-LGBM and P2-GPU as distinct curves (no zigzag)."""
+    """_panel_pareto must plot P2-LGBM and P2-GPU as distinct curves (no zigzag)."""
     import matplotlib.pyplot as plt
 
     from airspace_grid.figures import _panel_pareto
@@ -467,7 +467,7 @@ def test_pareto_separates_p2_lgbm_and_p2_gpu_curves(tmp_path: Path) -> None:
 def test_gpu_final_build_updates_section5_and_uses_active_coverage(
     gpu_final_build: dict,
 ) -> None:
-    """Important #2b,c: Section 5 reflects Pass-2 GPU fusion/P2-GPU; Table 2A uses active cov."""
+    """Section 5 reflects GPU fusion/P2-GPU; Table 2A uses active-corridor coverage."""
     tex = Path(gpu_final_build["tex_path"]).read_text(encoding="utf-8")
     sec5 = tex.split(r"\section{Results and Discussion}")[1]
     assert "P2-GPU" in sec5 or "89.0" in sec5
@@ -480,7 +480,7 @@ def test_gpu_final_build_updates_section5_and_uses_active_coverage(
 def test_gate4_passes_with_real_student_names_replacing_placeholders(
     cpu_preview_build: dict,
 ) -> None:
-    """Important #2d: Gate 4 must pass when real student names/IDs replace placeholder text."""
+    """Gate 4 must pass when real student names/IDs replace placeholder text."""
     from airspace_grid.report import compile_latex_pdf, run_nine_gate_audit
 
     paths = cpu_preview_build["paths"]
@@ -520,15 +520,13 @@ def test_gate4_passes_with_real_student_names_replacing_placeholders(
 
 
 def test_docs_consistent_with_qwen4_and_priority_device_map() -> None:
-    """Important #5: Root/plan READMEs and REMOTE_GPU_SSH_GUIDE match Qwen3.8-27B contract."""
+    """Root and project READMEs match the Qwen/Qwen3.8-27B model contract."""
     root_readme = (REAL_ROOT.parent / "README.md").read_text(encoding="utf-8")
-    assert "Qwen/Qwen3.8-27B" in root_readme
-    assert "Qwen/Qwen4-35B-A3B" not in root_readme
-    assert "Qwen/Qwen3-32B" not in root_readme
-    assert (REAL_ROOT / "README.md").is_file()
-    guide = (REAL_ROOT / "REMOTE_GPU_SSH_GUIDE.md").read_text(encoding="utf-8")
-    assert "build_qwen4_priority_device_map" in guide
-    assert "Qwen/Qwen3.8-27B" in guide
+    plan_readme = (REAL_ROOT / "README.md").read_text(encoding="utf-8")
+    for text in (root_readme, plan_readme):
+        assert "Qwen/Qwen3.8-27B" in text
+        assert "Qwen/Qwen4-35B-A3B" not in text
+        assert "Qwen/Qwen3-32B" not in text
 
 
 def test_canonicalize_llm_display_id_handles_local_weights_dir(tmp_path: Path) -> None:
@@ -567,7 +565,7 @@ def test_canonicalize_llm_display_id_handles_local_weights_dir(tmp_path: Path) -
 
 
 def test_committed_pass2_final_report_passes_all_nine_gates() -> None:
-    """Verify the built Pass-2 submission PDF/TeX/audit exist and pass all 9 gates cleanly."""
+    """Verify the final submission PDF/TeX/audit exist and pass all 9 gates cleanly."""
     from airspace_grid.report import GPU_PENDING_TEXT
 
     assert REPORT_PDF_NAME == "CS482_Group7_LowAltitudeAirspaceGrid.pdf"
@@ -594,6 +592,7 @@ def test_committed_pass2_final_report_passes_all_nine_gates() -> None:
         "1240014957",
         "Yanmao Jiang",
         "1240033328",
+        "27ab4b1f6b76058470cf5153ce2c1c36da78a601",
     ):
         assert token in tex_txt
     assert "XXXXXXX" not in tex_txt

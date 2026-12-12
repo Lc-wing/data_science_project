@@ -1,4 +1,4 @@
-"""Task 5 TDD tests: 3D rerouting + slot-holding management (P0/P1/P2) & Hengqin-Macao transfer."""
+"""Unit tests: 3D rerouting + slot-holding management (P0/P1/P2) & Hengqin-Macao transfer."""
 
 from __future__ import annotations
 
@@ -991,7 +991,7 @@ def test_cli_04_verifies_freeze_manifest_and_writes_all_outputs(
 def test_p2_gpu_discovery_pins_fused_columns_and_rejects_lgbm_fallback(
     tmp_project_paths: ProjectPaths,
 ) -> None:
-    """Important #5: P2-GPU discovery pins fused columns so malformed files cannot use LGBM cols."""
+    """P2-GPU discovery pins fused columns so malformed files cannot use LGBM cols."""
     from airspace_grid.analysis.management import _resolve_prediction_columns
 
     base = pd.DataFrame(

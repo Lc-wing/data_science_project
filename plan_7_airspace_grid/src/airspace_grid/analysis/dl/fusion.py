@@ -208,7 +208,7 @@ def fit_val_oof_meta_fusion(
 ) -> dict[str, Any]:
     """Fit 4-block chronological `Val` OOF meta-fusion (LGBM + ST-GATv2 + Chronos-2 + Qwen3.8-27B).
 
-    Writes aligned `321,640`-row `gpu_fused_val_df` (strictly OOF on `Val` Days `78–94` for Task 5
+    Writes aligned `321,640`-row `gpu_fused_val_df` (strictly OOF on `Val` Days `78–94` for H3
     `tau*` threshold selection) and `gpu_fused_test_df` (single-shot frozen evaluation on `Test`
     Days `95–111`) with explicit `p_hazard_fused_cal` and `y_flow_hat_fused`.
     """

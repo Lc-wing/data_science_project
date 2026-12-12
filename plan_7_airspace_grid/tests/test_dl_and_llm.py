@@ -1,4 +1,4 @@
-"""Offline CPU unit test suite for Task 6: 3D ST-GATv2, Chronos-2, DeBERTa-v3, Qwen4 & SSH."""
+"""Offline CPU unit test suite: 3D ST-GATv2, Chronos-2, DeBERTa-v3, Qwen3.8-27B & GPU CLI."""
 
 from __future__ import annotations
 
@@ -886,7 +886,7 @@ def test_val_oof_meta_fusion_sklearn_compat_and_p2_gpu_contract(
     assert fused_test["p_hazard_fused_cal"].between(0.0, 1.0).all()
     assert (fused_test["y_flow_hat_fused"] > 0.0).all()
 
-    # Verify Task 5 management.py discover_prediction_arms无缝 recognizes P2-GPU
+    # Verify management.py discover_prediction_arms recognizes P2-GPU seamlessly
     pdir = tmp_path / "predictions"
     pdir.mkdir(parents=True, exist_ok=True)
     val_base.to_parquet(pdir / "lgbm_val_predictions.parquet", index=False)
@@ -918,15 +918,14 @@ def test_val_oof_meta_fusion_sklearn_compat_and_p2_gpu_contract(
 def test_gpu_cli_safety_gate_resume_hydration_colab_ssh_scripts_and_notebook(
     tmp_path: Path,
 ) -> None:
-    """Verify 05 CLI safety gate, --resume hydration, bash -n scripts, notebook JSON & spec docs."""
+    """Verify 05 CLI safety gate, --resume hydration, bash -n scripts & notebook JSON."""
     cli_path = PROJECT_ROOT / "scripts" / "05_dl_and_llm_gpu.py"
     sh_colab = PROJECT_ROOT / "scripts" / "start_colab_ssh_runtime.sh"
     sh_remote = PROJECT_ROOT / "scripts" / "run_remote_gpu.sh"
     nb_path = PROJECT_ROOT / "notebooks" / "dl_llm_rtx_pro6000_colab_ssh.ipynb"
-    guide_path = PROJECT_ROOT / "REMOTE_GPU_SSH_GUIDE.md"
 
-    for fp in (cli_path, sh_colab, sh_remote, nb_path, guide_path):
-        assert fp.is_file(), f"Missing Task 6 deliverable: {fp}"
+    for fp in (cli_path, sh_colab, sh_remote, nb_path):
+        assert fp.is_file(), f"Missing GPU runner deliverable: {fp}"
 
     # 1. --help must succeed on CPU; missing --allow-weight-download must exit non-zero
     hp = subprocess.run(
@@ -1045,35 +1044,7 @@ def test_gpu_cli_safety_gate_resume_hydration_colab_ssh_scripts_and_notebook(
     ):
         assert tok in all_src, f"Missing {tok!r} in dl_llm_rtx_pro6000_colab_ssh.ipynb"
 
-    # 5. Validate REMOTE_GPU_SSH_GUIDE.md & spec docs updated to Qwen/Qwen3.8-27B & 240 gold set
-    guide_txt = guide_path.read_text(encoding="utf-8")
-    for tok in (
-        "Qwen/Qwen3.8-27B",
-        "start_colab_ssh_runtime.sh",
-        "run_remote_gpu.sh",
-        "plan7_rtx_pro6000_outputs.tar.gz",
-        "8888:127.0.0.1:8888",
-    ):
-        assert tok in guide_txt
-
-    ws_spec = (
-        PROJECT_ROOT / "docs" / "superpowers" / "specs" / "2026-12-10-plan7-airspace-grid-design.md"
-    )
-    master_spec = PROJECT_ROOT.parent / "plans" / "plan_7_low_altitude_airspace_grid_llm.md"
-    for sp_doc in (ws_spec, master_spec):
-        txt = sp_doc.read_text(encoding="utf-8")
-        assert "Qwen/Qwen3.8-27B" in txt
-        assert "Qwen3-32B" not in txt
-        assert "240" in txt
-    ws_txt = ws_spec.read_text(encoding="utf-8")
-    for rel_target in (
-        "../../../../plans/00_project_requirements.md",
-        "../../../../plans/00_review_report.md",
-    ):
-        assert rel_target in ws_txt
-        assert (ws_spec.parent / rel_target).resolve().is_file()
-
-    # 6. Verify .gitignore ignores tar.gz GPU export bundle while tracking scripts/notebook/guide
+    # 5. Verify .gitignore ignores tar.gz GPU export bundle while tracking scripts/notebook
     repo_root = PROJECT_ROOT.parent
     ign_tar = subprocess.run(
         [
@@ -1090,7 +1061,6 @@ def test_gpu_cli_safety_gate_resume_hydration_colab_ssh_scripts_and_notebook(
     assert ign_tar.returncode == 0
     for tracked_rel in (
         "plan_7_airspace_grid/notebooks/dl_llm_rtx_pro6000_colab_ssh.ipynb",
-        "plan_7_airspace_grid/REMOTE_GPU_SSH_GUIDE.md",
         "plan_7_airspace_grid/scripts/05_dl_and_llm_gpu.py",
     ):
         chk = subprocess.run(
@@ -1108,7 +1078,7 @@ def test_peft_attacher_preserves_bf16_experts_and_ple_without_fp32_upcast(
     monkeypatch: pytest.MonkeyPatch,
     block_network: None,
 ) -> None:
-    """Critical 1: PEFT attacher must never upcast bf16 3D MoE experts or PLE table to float32."""
+    """PEFT attacher must never upcast bf16 3D MoE experts or PLE table to float32."""
     from airspace_grid.analysis.dl.qlora_llm import (
         _default_peft_attacher,
         select_qwen4_text_lora_targets,
@@ -1199,7 +1169,7 @@ def test_peft_attacher_preserves_bf16_experts_and_ple_without_fp32_upcast(
 
 
 def test_remote_shell_scripts_split_transformers_from_pypi_transaction() -> None:
-    """Critical 2: PyPI pip install must not bundle transformers>=5.8.0 or swallow failures."""
+    """PyPI pip install must not bundle transformers>=5.8.0 or swallow failures."""
     for rel_script in ("scripts/start_colab_ssh_runtime.sh", "scripts/run_remote_gpu.sh"):
         txt = (PROJECT_ROOT / rel_script).read_text(encoding="utf-8")
         # Normalize backslash line continuations into single logical commands
@@ -1504,7 +1474,7 @@ def test_cli_05_routes_fusion_resume_preserves_deberta_and_llm_faa_gold_rows(
 
 
 def test_qwen4_sft_completion_slicing_kv_cache_and_bnb_cpu_offload() -> None:
-    """Critical #3: bnb CPU offload, sliced SFT logits, KV-cached decode, and fallback probe."""
+    """Verify bnb CPU offload, sliced SFT logits, KV-cached decode, and fallback probe."""
     from airspace_grid.analysis.dl.qlora_llm import (
         _build_bnb_4bit_config,
         _generate_json_extractions,
@@ -1637,7 +1607,7 @@ def test_qwen4_sft_completion_slicing_kv_cache_and_bnb_cpu_offload() -> None:
 
 
 def test_chronos2_uses_2d_context_with_1d_fallback_and_notebook_has_deberta_deps() -> None:
-    """Important #1: Chronos-2 2D (1, T) context with 1D fallback + Notebook DeBERTa deps."""
+    """Chronos-2 2D (1, T) context with 1D fallback + Notebook DeBERTa deps."""
     from airspace_grid.analysis.dl.chronos_runner import _predict_active_contexts
 
     class _Strict2DChronos2:
@@ -1685,7 +1655,7 @@ def test_chronos2_uses_2d_context_with_1d_fallback_and_notebook_has_deberta_deps
 
 
 def test_stgat_early_stopping_subtracts_prior_shift() -> None:
-    """Important #3: Val early-stopping Brier must subtract log(pos_weight) before sigmoid."""
+    """Val early-stopping Brier must subtract log(pos_weight) before sigmoid."""
     from airspace_grid.analysis.dl.st_gat import _compute_val_brier_with_prior_shift
 
     pos_weight = 25.0

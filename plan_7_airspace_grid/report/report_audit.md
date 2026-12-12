@@ -2,8 +2,8 @@
 
 - Verdict: **PASS (9/9 GATES PASSED — final submission ready)**
 - Mode: FINAL (GPU results integrated)
-- Generated (UTC): `2026-12-11T14:50:37+00:00`
-- PDF: `report/CS482_Group7_LowAltitudeAirspaceGrid.pdf` (499,933 bytes)
+- Generated (UTC): `2026-12-12T03:31:22+00:00`
+- PDF: `report/CS482_Group7_LowAltitudeAirspaceGrid.pdf` (501,568 bytes)
 - Main-text length: `4.99` A4 pages (limit 3.0-5.0, target 4.5-4.8)
 - Numeric claims traced: `214` used in the report (registry size 310)
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run Task 5 counterfactual 3D corridor management (H3: P0/P1/P2) & Hengqin-Macao transfer."""
+"""Stage 04: Counterfactual 3D corridor management (H3: P0/P1/P2) & Hengqin-Macao transfer."""
 
 from __future__ import annotations
 

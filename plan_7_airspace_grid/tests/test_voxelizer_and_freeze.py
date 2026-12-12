@@ -1,4 +1,4 @@
-"""Task 3 offline unit tests: KBTP 3D airborne voxelizer, Hengqin-Macao H3 grid & SHA-256 freeze."""
+"""Offline unit tests: KBTP 3D airborne voxelizer, Hengqin-Macao H3 grid & SHA-256 freeze."""
 
 from __future__ import annotations
 

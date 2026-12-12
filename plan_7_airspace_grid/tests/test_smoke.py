@@ -1,4 +1,4 @@
-"""Task 1 smoke tests: toolchain prerequisites, offline socket guard, determinism & config."""
+"""Smoke tests: toolchain prerequisites, offline socket guard, determinism & config."""
 
 from __future__ import annotations
 
